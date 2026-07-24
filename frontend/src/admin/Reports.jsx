@@ -59,8 +59,8 @@ function Reports() {
     allData();
   }, [API_URL]);
 
-  const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 7;
+  const [currentPage, setCurrentPage] = useState(1);
 
   const outcomeData = [
     { name: "Answered", value: "answered", color: "#10b981" },
@@ -152,6 +152,35 @@ function Reports() {
       .length;
   };
 
+  const downloadCSV = async (e) => {
+    e.preventDefault();
+
+    try {
+      const response = await axios.get(`${API_URL}/download-csv`, {
+        responseType: "blob",
+      });
+
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "customers.xlsx";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
+  const downloadPDF = async (e) => {
+    e.preventDefault();
+    try {
+    } catch (error) {
+      console.error("error", error);
+    }
+  };
+
   return (
     <>
       <title>Reports & Analytics | Signal CRM</title>
@@ -215,12 +244,18 @@ function Reports() {
                 <span>Last 7 days</span>
               </div>
 
-              <div className="d-flex flex-row align-items-center border rounded-3 bg-white w-100 download-csv">
+              <div
+                className="d-flex flex-row align-items-center border rounded-3 bg-white w-100 download-csv"
+                onClick={downloadCSV}
+              >
                 <FontAwesomeIcon icon={faDownload} className="me-1" />
                 <span>CSV</span>
               </div>
 
-              <div className="d-flex flex-row align-items-center border rounded-3 bg-white w-100 download-csv text-nowrap">
+              <div
+                className="d-flex flex-row align-items-center border rounded-3 bg-white w-100 download-csv text-nowrap"
+                onClick={downloadPDF}
+              >
                 <FontAwesomeIcon icon={faFile} className="me-1" />
                 <span>PDF</span>
               </div>

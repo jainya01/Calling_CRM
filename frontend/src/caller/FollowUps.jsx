@@ -123,7 +123,6 @@ function FollowUps() {
 
   const pendingCustomers = useMemo(() => {
     const now = new Date();
-
     return Array.isArray(customers)
       ? customers.filter((item) => {
           if (Number(item.call_count) >= 5) {

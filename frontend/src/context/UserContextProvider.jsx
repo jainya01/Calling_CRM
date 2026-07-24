@@ -9,6 +9,24 @@ export const UserProvider = ({ children }) => {
   const [followupCount, setFollowupCount] = useState(0);
   const [followupCustomers, setFollowupCustomers] = useState([]);
 
+  const convertTo24Hour = (time12h) => {
+    if (!time12h) return null;
+    const [time, modifier] = time12h.trim().split(" ");
+    if (!time || !modifier) return null;
+    let [hours, minutes] = time.split(":");
+    hours = parseInt(hours, 10);
+
+    if (modifier.toUpperCase() === "PM" && hours !== 12) {
+      hours += 12;
+    }
+
+    if (modifier.toUpperCase() === "AM" && hours === 12) {
+      hours = 0;
+    }
+
+    return `${String(hours).padStart(2, "0")}:${minutes}:00`;
+  };
+
   const fetchFollowups = useCallback(async () => {
     try {
       const res = await axios.get(`${API_URL}/allcustomers`, {
@@ -21,7 +39,6 @@ export const UserProvider = ({ children }) => {
       };
 
       let customers = res.data.result || [];
-
       if (user.role === "caller") {
         customers = customers.filter(
           (item) => Number(item.caller_id) === user.id,
@@ -29,20 +46,27 @@ export const UserProvider = ({ children }) => {
       }
 
       const now = new Date();
-      const today = now.toISOString().split("T")[0];
-      const currentTime = now.toTimeString().slice(0, 5);
-
       const dueCustomers = customers.filter((item) => {
-        if (!item.schedule_date || !item.schedule_time) return false;
+        if (
+          !item.schedule_date ||
+          !item.schedule_time ||
+          item.status !== "Follow-up Pending"
+        ) {
+          return false;
+        }
 
-        const scheduleDate = item.schedule_date.split("T")[0];
-        const scheduleTime = item.schedule_time.slice(0, 5);
-
-        return (
-          scheduleDate === today &&
-          scheduleTime <= currentTime &&
-          item.status === "Follow-up Pending"
+        const time24 = convertTo24Hour(item.schedule_time);
+        if (!time24) return false;
+        const scheduleDateTime = new Date(
+          `${item.schedule_date.split("T")[0]}T${time24}`,
         );
+
+        if (isNaN(scheduleDateTime.getTime())) {
+          console.log("Invalid Date:", item);
+          return false;
+        }
+
+        return scheduleDateTime <= now && Number(item.call_count) < 5;
       });
 
       setFollowupCustomers(dueCustomers);
@@ -54,7 +78,10 @@ export const UserProvider = ({ children }) => {
 
   useEffect(() => {
     fetchFollowups();
-    const interval = setInterval(fetchFollowups, 1000);
+    const interval = setInterval(() => {
+      fetchFollowups();
+    }, 1000);
+
     return () => clearInterval(interval);
   }, [fetchFollowups]);
 

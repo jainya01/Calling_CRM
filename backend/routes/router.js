@@ -1629,4 +1629,79 @@ router.get(
   }),
 );
 
+// download csv file
+
+router.get(
+  "/download-csv",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const SQL = `
+    SELECT
+        customers.name,
+        customers.phone,
+        customers.service,
+        customers.current_status,
+        caller.fullname
+        FROM customers
+        INNER JOIN caller
+            ON customers.caller_id = caller.id
+        WHERE customers.caller_id IS NOT NULL
+          AND customers.service IS NOT NULL
+          AND customers.current_status = 'Completed'
+        ORDER BY customers.id DESC
+    `;
+
+    const [customers] = await pool.execute(SQL);
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet("Customers");
+
+    worksheet.columns = [
+      { header: "Name", key: "name", width: 30 },
+      { header: "Phone", key: "phone", width: 20 },
+      { header: "Service", key: "service", width: 25 },
+      { header: "Current Status", key: "current_status", width: 20 },
+      { header: "Caller Name", key: "fullname", width: 30 },
+    ];
+
+    worksheet.getRow(1).font = {
+      bold: true,
+      color: { argb: "FFFFFFFF" },
+    };
+
+    worksheet.getRow(1).fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "4472C4" },
+    };
+
+    worksheet.getRow(1).alignment = {
+      vertical: "middle",
+      horizontal: "center",
+    };
+
+    customers.forEach((customer) => {
+      worksheet.addRow({
+        name: customer.name ?? "",
+        phone: customer.phone ?? "",
+        service: customer.service ?? "",
+        current_status: customer.current_status ?? "",
+        fullname: customer.fullname ?? "",
+      });
+    });
+
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="customers.xlsx"',
+    );
+
+    await workbook.xlsx.write(res);
+    res.end();
+  }),
+);
+
 export default router;
