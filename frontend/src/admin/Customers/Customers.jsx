@@ -311,7 +311,7 @@ function Customers() {
                       <table className="table table-striped mb-0">
                         <thead className="table-secondary header-table text-nowrap">
                           <tr>
-                            <th className="ps-2">S/N</th>
+                            <th className="ps-2">#</th>
                             <th>NAME</th>
                             <th>TYPE</th>
                             <th>PHONE</th>

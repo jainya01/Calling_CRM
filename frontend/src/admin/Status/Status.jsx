@@ -140,7 +140,7 @@ function Services() {
                       <table className="table table-striped mb-0">
                         <thead className="table-secondary header-table text-nowrap">
                           <tr>
-                            <th className="ps-2 py-2">S/N</th>
+                            <th className="ps-2 py-2">#</th>
                             <th>STATUS NAME</th>
                             <th>STATUS CODE</th>
                             <th>ACTION</th>

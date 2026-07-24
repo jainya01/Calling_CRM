@@ -1631,36 +1631,59 @@ router.get(
 
 // download csv file
 
-router.get(
+router.post(
   "/download-csv",
   authenticate,
   asyncHandler(async (req, res) => {
-    const SQL = `
-    SELECT
-        customers.name,
-        customers.phone,
-        customers.service,
-        customers.current_status,
-        caller.fullname
-        FROM customers
-        INNER JOIN caller
-            ON customers.caller_id = caller.id
-        WHERE customers.caller_id IS NOT NULL
-          AND customers.service IS NOT NULL
-          AND customers.current_status = 'Completed'
-        ORDER BY customers.id DESC
-    `;
+    const { callerIds } = req.body;
 
-    const [customers] = await pool.execute(SQL);
+    let whereClause = `
+      WHERE customers.caller_id IS NOT NULL
+        AND customers.service IS NOT NULL
+      `;
+
+    const params = [];
+    if (Array.isArray(callerIds) && callerIds.length > 0) {
+      whereClause += ` AND caller.id IN (${callerIds.map(() => "?").join(",")})`;
+      params.push(...callerIds);
+    }
+
+    const SQL = `
+      SELECT
+      caller.fullname,
+      COUNT(customers.id) AS total_calls,
+      SUM(CASE WHEN customers.current_status = 'Completed' THEN 1 ELSE 0 END) AS converted,
+      SUM(CASE WHEN customers.current_status = 'Follow Up' THEN 1 ELSE 0 END) AS follow_ups,
+      SUM(CASE WHEN customers.call_result = 'Connected' THEN 1 ELSE 0 END) AS connected,
+      SUM(CASE WHEN customers.call_result = 'Busy' THEN 1 ELSE 0 END) AS busy,
+      SUM(CASE WHEN customers.call_result = 'Rejected' THEN 1 ELSE 0 END) AS rejected,
+      SUM(CASE WHEN customers.call_result = 'Unanswered' THEN 1 ELSE 0 END) AS unanswered,
+      SUM(CASE WHEN customers.call_result = 'Call Back Requested' THEN 1 ELSE 0 END) AS call_back_requested,
+      SUM(CASE WHEN customers.call_result = 'Switched Off' THEN 1 ELSE 0 END) AS switched_off,
+      SUM(CASE WHEN customers.call_result = 'Out of Coverage' THEN 1 ELSE 0 END) AS out_of_coverage,
+      SUM(CASE WHEN customers.call_result = 'Wrong Number' THEN 1 ELSE 0 END) AS wrong_number,
+      SUM(CASE WHEN customers.call_result = 'DND/Not Interested' THEN 1 ELSE 0 END) AS dnd_not_interested
+      FROM caller LEFT JOIN customers ON customers.caller_id = caller.id ${whereClause}
+      GROUP BY caller.id, caller.fullname ORDER BY caller.fullname`;
+
+    const [customers] = await pool.execute(SQL, params);
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet("Customers");
 
     worksheet.columns = [
-      { header: "Name", key: "name", width: 30 },
-      { header: "Phone", key: "phone", width: 20 },
-      { header: "Service", key: "service", width: 25 },
-      { header: "Current Status", key: "current_status", width: 20 },
-      { header: "Caller Name", key: "fullname", width: 30 },
+      { header: "CALLER NAME", key: "fullname", width: 30 },
+      { header: "TOTAL CALLS", key: "total_calls", width: 15 },
+      { header: "CONVERTED", key: "converted", width: 15 },
+      { header: "FOLLOW-UPS", key: "follow_ups", width: 15 },
+      { header: "CONNECTED", key: "connected", width: 15 },
+      { header: "BUSY", key: "busy", width: 15 },
+      { header: "REJECTED", key: "rejected", width: 15 },
+      { header: "UNANSWERED", key: "unanswered", width: 18 },
+      { header: "CALL BACK REQUESTED", key: "call_back_requested", width: 25 },
+      { header: "SWITCHED OFF", key: "switched_off", width: 18 },
+      { header: "OUT OF COVERAGE", key: "out_of_coverage", width: 20 },
+      { header: "WRONG NUMBER", key: "wrong_number", width: 18 },
+      { header: "DND / NOT INTERESTED", key: "dnd_not_interested", width: 25 },
     ];
 
     worksheet.getRow(1).font = {
@@ -1679,13 +1702,22 @@ router.get(
       horizontal: "center",
     };
 
-    customers.forEach((customer) => {
+    customers.forEach((item) => {
       worksheet.addRow({
-        name: customer.name ?? "",
-        phone: customer.phone ?? "",
-        service: customer.service ?? "",
-        current_status: customer.current_status ?? "",
-        fullname: customer.fullname ?? "",
+        fullname: item.fullname,
+        total_calls: item.total_calls,
+        converted: item.converted,
+        follow_ups: item.follow_ups,
+
+        connected: item.connected,
+        busy: item.busy,
+        rejected: item.rejected,
+        unanswered: item.unanswered,
+        call_back_requested: item.call_back_requested,
+        switched_off: item.switched_off,
+        out_of_coverage: item.out_of_coverage,
+        wrong_number: item.wrong_number,
+        dnd_not_interested: item.dnd_not_interested,
       });
     });
 
@@ -1701,6 +1733,53 @@ router.get(
 
     await workbook.xlsx.write(res);
     res.end();
+  }),
+);
+
+router.post(
+  "/caller-performance-report",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const { callerIds } = req.body;
+    let whereClause = `WHERE customers.caller_id IS NOT NULL AND customers.service IS NOT NULL`;
+    const params = [];
+    if (Array.isArray(callerIds) && callerIds.length > 0) {
+      whereClause += ` AND caller.id IN (${callerIds.map(() => "?").join(",")})`;
+      params.push(...callerIds);
+    }
+
+    const SQL = `
+      SELECT
+      caller.fullname,
+      COUNT(customers.id) AS total_calls,
+      SUM(CASE WHEN customers.current_status = 'Completed' THEN 1 ELSE 0 END) AS converted,
+      SUM(CASE WHEN customers.current_status = 'Follow Up' THEN 1 ELSE 0 END) AS follow_ups,
+      SUM(CASE WHEN customers.call_result = 'Connected' THEN 1 ELSE 0 END) AS connected,
+      SUM(CASE WHEN customers.call_result = 'Busy' THEN 1 ELSE 0 END) AS busy,
+      SUM(CASE WHEN customers.call_result = 'Rejected' THEN 1 ELSE 0 END) AS rejected,
+      SUM(CASE WHEN customers.call_result = 'Unanswered' THEN 1 ELSE 0 END) AS unanswered,
+      SUM(CASE WHEN customers.call_result = 'Call Back Requested' THEN 1 ELSE 0 END) AS call_back_requested,
+      SUM(CASE WHEN customers.call_result = 'Switched Off' THEN 1 ELSE 0 END) AS switched_off,
+      SUM(CASE WHEN customers.call_result = 'Out of Coverage' THEN 1 ELSE 0 END) AS out_of_coverage,
+      SUM(CASE WHEN customers.call_result = 'Wrong Number' THEN 1 ELSE 0 END) AS wrong_number,
+      SUM(CASE WHEN customers.call_result = 'DND/Not Interested' THEN 1 ELSE 0 END) AS dnd_not_interested
+      FROM caller LEFT JOIN customers ON customers.caller_id = caller.id ${whereClause}
+      GROUP BY caller.id, caller.fullname ORDER BY caller.fullname`;
+
+    const [customers] = await pool.execute(SQL, params);
+
+    if (customers.length === 0) {
+      const error = new Error("No data found");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Caller performance report fetched successfully",
+      count: customers.length,
+      result: customers,
+    });
   }),
 );
 

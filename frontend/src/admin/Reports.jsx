@@ -23,6 +23,8 @@ import {
   Cell,
 } from "recharts";
 import { Link } from "react-router-dom";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 
 function Reports() {
   const API_URL = import.meta.env.VITE_API_URL;
@@ -156,9 +158,14 @@ function Reports() {
     e.preventDefault();
 
     try {
-      const response = await axios.get(`${API_URL}/download-csv`, {
-        responseType: "blob",
-      });
+      const callerIds = filteredCaller.map((item) => item.id);
+      const response = await axios.post(
+        `${API_URL}/download-csv`,
+        { callerIds },
+        {
+          responseType: "blob",
+        },
+      );
 
       const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement("a");
@@ -175,9 +182,135 @@ function Reports() {
 
   const downloadPDF = async (e) => {
     e.preventDefault();
+
     try {
+      const callerIds = filteredCaller.map((item) => item.id);
+      const response = await axios.post(
+        `${API_URL}/caller-performance-report`,
+        { callerIds },
+      );
+      const data = response.data.result;
+      const doc = new jsPDF("landscape", "mm", "a4");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(18);
+      doc.setTextColor(33, 37, 41);
+      doc.text("Caller Performance Report", 14, 18);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      doc.setTextColor(108, 117, 125);
+
+      const formattedDateTime = new Date()
+        .toLocaleString("en-GB", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: true,
+        })
+        .replace(",", "")
+        .toUpperCase();
+
+      doc.text(`Generated On: ${formattedDateTime}`, 14, 25);
+
+      autoTable(doc, {
+        startY: 32,
+        head: [
+          [
+            "S/N",
+            "Caller Name",
+            "Total Calls",
+            "Converted",
+            "Follow-Ups",
+            "Connected",
+            "Busy",
+            "Rejected",
+            "Unanswered",
+            "Call Back Requested",
+            "Switched Off",
+            "Out of Coverage",
+            "Wrong Number",
+            "DND / Not Interested",
+          ],
+        ],
+
+        body: data.map((item, index) => [
+          index + 1,
+          item.fullname,
+          item.total_calls,
+          item.converted,
+          item.follow_ups,
+          item.connected,
+          item.busy,
+          item.rejected,
+          item.unanswered,
+          item.call_back_requested,
+          item.switched_off,
+          item.out_of_coverage,
+          item.wrong_number,
+          item.dnd_not_interested,
+        ]),
+
+        theme: "grid",
+        styles: {
+          font: "helvetica",
+          fontSize: 9,
+          cellPadding: 3,
+          lineWidth: 0.2,
+          lineColor: [220, 220, 220],
+          textColor: [44, 62, 80],
+          halign: "center",
+          valign: "middle",
+        },
+
+        headStyles: {
+          fillColor: [41, 128, 185],
+          textColor: [255, 255, 255],
+          fontStyle: "bold",
+          fontSize: 10,
+          halign: "center",
+          valign: "middle",
+        },
+
+        alternateRowStyles: {
+          fillColor: [245, 249, 252],
+        },
+
+        columnStyles: {
+          0: {
+            cellWidth: 12,
+            halign: "center",
+          },
+          1: {
+            cellWidth: 35,
+            halign: "left",
+          },
+        },
+
+        margin: {
+          top: 32,
+          left: 8,
+          right: 8,
+        },
+
+        didDrawPage: function () {
+          const pageSize = doc.internal.pageSize;
+          const pageHeight = pageSize.height || pageSize.getHeight();
+          const pageWidth = pageSize.width || pageSize.getWidth();
+          doc.setFontSize(10);
+          doc.setTextColor(120);
+          doc.text(
+            `Page ${doc.getCurrentPageInfo().pageNumber}`,
+            pageWidth - 30,
+            pageHeight - 8,
+          );
+        },
+      });
+
+      doc.save("Caller-Performance-Report.pdf");
     } catch (error) {
-      console.error("error", error);
+      console.error(error);
     }
   };
 
@@ -442,7 +575,7 @@ function Reports() {
                       <table className="table table-striped mb-0">
                         <thead className="table-secondary header-table text-nowrap">
                           <tr>
-                            <th className="ps-2">S/N</th>
+                            <th className="ps-2">#</th>
                             <th>CALLER NAME</th>
                             <th>TOTAL CALLS</th>
                             <th>CONVERTED</th>
