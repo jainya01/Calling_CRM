@@ -31,6 +31,8 @@ function HomePage() {
   const [report, setReport] = useState([]);
   const [caller, setCaller] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [searchDistrict, setSearchDistrict] = useState("");
+  const [searchState, setSearchState] = useState("");
 
   useEffect(() => {
     const allData = async () => {
@@ -230,9 +232,19 @@ function HomePage() {
     });
 
     return Object.values(locationMap)
+      .filter((item) => {
+        const districtMatch = item.district
+          .toLowerCase()
+          .includes(searchDistrict.toLowerCase());
+
+        const stateMatch = item.state
+          .toLowerCase()
+          .includes(searchState.toLowerCase());
+        return districtMatch && stateMatch;
+      })
       .sort((a, b) => b.total - a.total)
       .slice(0, 10);
-  }, [customers]);
+  }, [customers, searchDistrict, searchState]);
 
   return (
     <>
@@ -525,54 +537,86 @@ function HomePage() {
             <div className="col-12">
               <div className="card shadow-sm border rounded-3">
                 <div className="card-body">
-                  <div className="mb-3">
-                    <h5 className="fw-bold mb-1 daily-performance">
-                      Top Calling Locations
-                    </h5>
-                    <div className="text-muted overview-lead">
-                      Highest lead volume by state and district
+                  <div className="d-flex justify-content-between align-items-start flex-wrap mb-3 mb-lg-0">
+                    <div className="d-flex flex-column">
+                      <div className="mb-2">
+                        <h5 className="fw-bold mb-1 daily-performance">
+                          Top Calling Locations
+                        </h5>
+                        <div className="text-muted overview-lead">
+                          Highest lead volume by state and district
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="d-flex flex-row gap-2">
+                      <input
+                        type="search"
+                        placeholder="Search by district"
+                        className="form-control sector-wise"
+                        value={searchDistrict}
+                        onChange={(e) =>
+                          setSearchDistrict(e.target.value.trim())
+                        }
+                      />
+
+                      <input
+                        type="search"
+                        placeholder="Search by state"
+                        className="form-control sector-wise"
+                        value={searchState}
+                        onChange={(e) => setSearchState(e.target.value.trim())}
+                      />
                     </div>
                   </div>
 
-                  {topLocations.map((item, index) => {
-                    const maxLeads = topLocations[0]?.total || 1;
-                    const percentage = (item.total / maxLeads) * 100;
+                  <div className="border w-100 mb-3" />
 
-                    return (
-                      <div key={index} className="mb-3">
-                        <div className="d-flex justify-content-between align-items-center mb-1">
-                          <div>
-                            <span className="districts-item">
-                              {item.district}
+                  {Array.isArray(topLocations) && topLocations.length > 0 ? (
+                    topLocations.map((item, index) => {
+                      const maxLeads = topLocations[0]?.total || 1;
+                      const percentage = (item.total / maxLeads) * 100;
+
+                      return (
+                        <div key={index} className="mb-3">
+                          <div className="d-flex justify-content-between align-items-center mb-1">
+                            <div>
+                              <span className="districts-item">
+                                {item.district}
+                              </span>
+                              <small className="text-muted">
+                                {" "}
+                                • {item.state}
+                              </small>
+                            </div>
+
+                            <span className="text-success total-leads">
+                              {item.total} Leads
                             </span>
-                            <small className="text-muted">
-                              {" "}
-                              • {item.state}
-                            </small>
                           </div>
 
-                          <span className="text-success total-leads">
-                            {item.total} Leads
-                          </span>
-                        </div>
-
-                        <div
-                          className="progress"
-                          style={{
-                            height: "7px",
-                            borderRadius: "20px",
-                          }}
-                        >
-                          <div className="location-progress">
-                            <div
-                              className="location-progress-fill"
-                              style={{ width: `${percentage}%` }}
-                            />
+                          <div
+                            className="progress"
+                            style={{
+                              height: "7px",
+                              borderRadius: "20px",
+                            }}
+                          >
+                            <div className="location-progress">
+                              <div
+                                className="location-progress-fill"
+                                style={{ width: `${percentage}%` }}
+                              />
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })
+                  ) : (
+                    <div className="text-muted data-available">
+                      No data available.
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

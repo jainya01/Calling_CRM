@@ -1470,3 +1470,8 @@ label {
     max-width: none !important;
   }
 }
+
+.data-available {
+  text-align: center;
+  font-size: 15px;
+}

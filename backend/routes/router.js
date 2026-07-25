@@ -1658,7 +1658,7 @@ router.get(
   }),
 );
 
-// download pdf & csv file
+// Report download pdf & csv file
 
 router.post(
   "/download-csv",
@@ -1668,115 +1668,49 @@ router.post(
     const params = [];
     let whereClause = `
       WHERE c.caller_id IS NOT NULL
-      AND c.service IS NOT NULL
-      AND cl.call_status IS NOT NULL
+      AND c.call_result IS NOT NULL
+      AND (c.service IS NOT NULL OR c.service = 'Others')
     `;
 
     if (Array.isArray(callerIds) && callerIds.length > 0) {
-      whereClause += `
-        AND caller.id IN (${callerIds.map(() => "?").join(",")})
-      `;
+      whereClause += `AND caller.id IN (${callerIds.map(() => "?").join(",")})`;
       params.push(...callerIds);
     }
 
     switch (dateFilter) {
       case "weekly":
-        whereClause += `
-          AND DATE(cl.created_at)
-          BETWEEN DATE_SUB(CURDATE(), INTERVAL 7 DAY)
-          AND CURDATE()
-        `;
+        whereClause += `AND DATE(cl.created_at) BETWEEN DATE_SUB(CURDATE(), INTERVAL 7 DAY) AND CURDATE()`;
         break;
 
       case "halfYearly":
-        whereClause += `
-          AND DATE(cl.created_at)
-          BETWEEN DATE_SUB(CURDATE(), INTERVAL 6 MONTH)
-          AND CURDATE()
-        `;
+        whereClause += `AND DATE(cl.created_at) BETWEEN DATE_SUB(CURDATE(), INTERVAL 6 MONTH) AND CURDATE()`;
         break;
 
       case "yearly":
-        whereClause += `
-          AND DATE(cl.created_at)
-          BETWEEN DATE_SUB(CURDATE(), INTERVAL 1 YEAR)
-          AND CURDATE()
-        `;
+        whereClause += `AND DATE(cl.created_at) BETWEEN DATE_SUB(CURDATE(), INTERVAL 1 YEAR) AND CURDATE()`;
         break;
 
       case "custom":
         if (fromDate && toDate) {
-          whereClause += `
-            AND DATE(cl.created_at) BETWEEN ? AND ?
-          `;
+          whereClause += `AND DATE(cl.created_at) BETWEEN ? AND ?`;
           params.push(fromDate, toDate);
         }
         break;
 
       default:
-        whereClause += `
-          AND DATE(cl.created_at)
-          BETWEEN DATE_SUB(CURDATE(), INTERVAL 7 DAY)
-          AND CURDATE()
-        `;
+        whereClause += `AND DATE(cl.created_at) BETWEEN DATE_SUB(CURDATE(), INTERVAL 7 DAY) AND CURDATE()`;
     }
 
-    const SQL = `
-      SELECT
-        caller.fullname,
-        COUNT(cl.id) AS total_calls,
-        SUM(
-          CASE
-            WHEN cl.status = 'Converted'
-            THEN 1
-            ELSE 0
-          END
-        ) AS converted,
-
-        COUNT(
-          DISTINCT CASE
-            WHEN c.status = 'Follow-up Pending'
-             AND c.schedule_date IS NOT NULL
-             AND c.schedule_time IS NOT NULL
-             AND c.call_count < 5
-            THEN c.id
-          END
-        ) AS follow_ups,
-
-        SUM(CASE WHEN cl.call_status = 'Connected' THEN 1 ELSE 0 END) AS connected,
-        SUM(CASE WHEN cl.call_status = 'Busy' THEN 1 ELSE 0 END) AS busy,
-        SUM(CASE WHEN cl.call_status = 'Rejected' THEN 1 ELSE 0 END) AS rejected,
-        SUM(CASE WHEN cl.call_status = 'Unanswered' THEN 1 ELSE 0 END) AS unanswered,
-        SUM(CASE WHEN cl.call_status = 'Call Back Requested' THEN 1 ELSE 0 END) AS call_back_requested,
-        SUM(CASE WHEN cl.call_status = 'Switched Off' THEN 1 ELSE 0 END) AS switched_off,
-        SUM(CASE WHEN cl.call_status = 'Out of Coverage' THEN 1 ELSE 0 END) AS out_of_coverage,
-        SUM(CASE WHEN cl.call_status = 'Wrong Number' THEN 1 ELSE 0 END) AS wrong_number,
-        SUM(CASE WHEN cl.call_status = 'DND/Not Interested' THEN 1 ELSE 0 END) AS dnd_not_interested
-
-      FROM customers c
-
-      INNER JOIN caller
-        ON caller.id = c.caller_id
-
-      LEFT JOIN call_logs cl
-        ON cl.customer_id = c.id
-        AND cl.caller_id = c.caller_id
-
-      ${whereClause}
-
-      GROUP BY
-        caller.id,
-        caller.fullname
-
-      ORDER BY
-        caller.fullname ASC
-    `;
+    const SQL = `SELECT caller.fullname, COUNT(cl.id) AS total_calls, SUM(CASE WHEN cl.status = 'Converted' THEN 1 ELSE 0 END) AS converted,
+    COUNT(DISTINCT CASE WHEN c.status = 'Follow-up Pending' AND c.schedule_date IS NOT NULL AND c.schedule_time IS NOT NULL AND c.call_count < 5
+    THEN c.id END) AS follow_ups, SUM(CASE WHEN c.call_result = 'Connected' THEN 1 ELSE 0 END) AS connected, SUM(CASE WHEN c.call_result = 'Busy' THEN 1
+    ELSE 0 END) AS busy, SUM(CASE WHEN c.call_result = 'Rejected' THEN 1 ELSE 0 END) AS rejected, SUM(CASE WHEN c.call_result = 'Unanswered' THEN 1 ELSE 0 END) AS unanswered,
+    SUM(CASE WHEN c.call_result = 'Call Back Requested' THEN 1 ELSE 0 END) AS call_back_requested, SUM(CASE WHEN c.call_result = 'Switched Off' THEN 1 ELSE 0 END) AS switched_off, SUM(CASE WHEN c.call_result = 'Out of Coverage' THEN 1 ELSE 0 END) AS out_of_coverage, SUM(CASE WHEN c.call_result = 'Wrong Number' THEN 1 ELSE 0 END) AS wrong_number, SUM(CASE WHEN c.call_result = 'DND/Not Interested' THEN 1 ELSE 0 END) AS dnd_not_interested FROM customers c INNER JOIN caller ON caller.id = c.caller_id
+    LEFT JOIN call_logs cl ON cl.customer_id = c.id AND cl.caller_id = c.caller_id ${whereClause} GROUP BY caller.id, caller.fullname ORDER BY caller.fullname ASC`;
 
     const [customers] = await pool.execute(SQL, params);
-
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet("Customers");
-
     worksheet.columns = [
       { header: "CALLER NAME", key: "fullname", width: 30 },
       { header: "TOTAL CALLS", key: "total_calls", width: 15 },
@@ -1810,7 +1744,6 @@ router.post(
     };
 
     customers.forEach((item) => worksheet.addRow(item));
-
     res.setHeader(
       "Content-Type",
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1832,180 +1765,46 @@ router.post(
   asyncHandler(async (req, res) => {
     const { callerIds, dateFilter, fromDate, toDate } = req.body;
     const params = [];
-
-    let whereClause = `
-      WHERE c.caller_id IS NOT NULL
-      AND c.service IS NOT NULL
-      AND cl.call_status IS NOT NULL
-    `;
+    let whereClause = `WHERE c.caller_id IS NOT NULL AND c.call_result IS NOT NULL AND (c.service IS NOT NULL OR c.service = 'Others')`;
 
     if (Array.isArray(callerIds) && callerIds.length > 0) {
-      whereClause += `
-        AND caller.id IN (${callerIds.map(() => "?").join(",")})
-      `;
+      whereClause += `AND caller.id IN (${callerIds.map(() => "?").join(",")})`;
       params.push(...callerIds);
     }
 
     switch (dateFilter) {
       case "weekly":
-        whereClause += `
-          AND DATE(cl.created_at)
-          BETWEEN DATE_SUB(CURDATE(), INTERVAL 7 DAY)
-          AND CURDATE()
-        `;
+        whereClause += `AND DATE(cl.created_at) BETWEEN DATE_SUB(CURDATE(), INTERVAL 7 DAY) AND CURDATE()`;
         break;
 
       case "halfYearly":
-        whereClause += `
-          AND DATE(cl.created_at)
-          BETWEEN DATE_SUB(CURDATE(), INTERVAL 6 MONTH)
-          AND CURDATE()
-        `;
+        whereClause += `AND DATE(cl.created_at) BETWEEN DATE_SUB(CURDATE(), INTERVAL 6 MONTH) AND CURDATE()`;
         break;
 
       case "yearly":
-        whereClause += `
-          AND DATE(cl.created_at)
-          BETWEEN DATE_SUB(CURDATE(), INTERVAL 1 YEAR)
-          AND CURDATE()
-        `;
+        whereClause += `AND DATE(cl.created_at) BETWEEN DATE_SUB(CURDATE(), INTERVAL 1 YEAR) AND CURDATE()`;
         break;
 
       case "custom":
         if (fromDate && toDate) {
-          whereClause += `
-            AND DATE(cl.created_at) BETWEEN ? AND ?
-          `;
+          whereClause += `AND DATE(cl.created_at) BETWEEN ? AND ?`;
           params.push(fromDate, toDate);
         }
         break;
 
       default:
-        whereClause += `
-          AND DATE(cl.created_at)
-          BETWEEN DATE_SUB(CURDATE(), INTERVAL 7 DAY)
-          AND CURDATE()
-        `;
+        whereClause += `AND DATE(cl.created_at) BETWEEN DATE_SUB(CURDATE(), INTERVAL 7 DAY) AND CURDATE()`;
     }
 
-    const SQL = `
-      SELECT
-        caller.id,
-        caller.fullname,
-
-        COUNT(cl.id) AS total_calls,
-
-        SUM(
-          CASE
-            WHEN cl.status = 'Converted'
-            THEN 1
-            ELSE 0
-          END
-        ) AS converted,
-
-        COUNT(
-          DISTINCT CASE
-            WHEN c.status = 'Follow-up Pending'
-             AND c.schedule_date IS NOT NULL
-             AND c.schedule_time IS NOT NULL
-             AND c.call_count < 5
-            THEN c.id
-          END
-        ) AS follow_ups,
-
-        SUM(
-          CASE
-            WHEN cl.call_status = 'Connected'
-            THEN 1
-            ELSE 0
-          END
-        ) AS connected,
-
-        SUM(
-          CASE
-            WHEN cl.call_status = 'Busy'
-            THEN 1
-            ELSE 0
-          END
-        ) AS busy,
-
-        SUM(
-          CASE
-            WHEN cl.call_status = 'Rejected'
-            THEN 1
-            ELSE 0
-          END
-        ) AS rejected,
-
-        SUM(
-          CASE
-            WHEN cl.call_status = 'Unanswered'
-            THEN 1
-            ELSE 0
-          END
-        ) AS unanswered,
-
-        SUM(
-          CASE
-            WHEN cl.call_status = 'Call Back Requested'
-            THEN 1
-            ELSE 0
-          END
-        ) AS call_back_requested,
-
-        SUM(
-          CASE
-            WHEN cl.call_status = 'Switched Off'
-            THEN 1
-            ELSE 0
-          END
-        ) AS switched_off,
-
-        SUM(
-          CASE
-            WHEN cl.call_status = 'Out of Coverage'
-            THEN 1
-            ELSE 0
-          END
-        ) AS out_of_coverage,
-
-        SUM(
-          CASE
-            WHEN cl.call_status = 'Wrong Number'
-            THEN 1
-            ELSE 0
-          END
-        ) AS wrong_number,
-
-        SUM(
-          CASE
-            WHEN cl.call_status = 'DND/Not Interested'
-            THEN 1
-            ELSE 0
-          END
-        ) AS dnd_not_interested
-
-      FROM customers c
-
-      INNER JOIN caller
-        ON caller.id = c.caller_id
-
-      LEFT JOIN call_logs cl
-        ON cl.customer_id = c.id
-        AND cl.caller_id = c.caller_id
-
-      ${whereClause}
-
-      GROUP BY
-        caller.id,
-        caller.fullname
-
-      ORDER BY
-        caller.fullname ASC
-    `;
+    const SQL = `SELECT caller.id, caller.fullname, COUNT(cl.id) AS total_calls, SUM(CASE WHEN cl.status = 'Converted' THEN 1 ELSE 0 END) AS converted,
+        COUNT(DISTINCT CASE WHEN c.status = 'Follow-up Pending' AND c.schedule_date IS NOT NULL AND c.schedule_time IS NOT NULL AND c.call_count < 5
+        THEN c.id END) AS follow_ups, SUM(CASE WHEN c.call_result = 'Connected' THEN 1 ELSE 0 END) AS connected, SUM(CASE WHEN c.call_result = 'Busy' THEN 1
+        ELSE 0 END) AS busy, SUM(CASE WHEN c.call_result = 'Rejected' THEN 1 ELSE 0 END) AS rejected, SUM(CASE WHEN c.call_result = 'Unanswered' THEN 1 ELSE 0
+        END) AS unanswered, SUM(CASE WHEN c.call_result = 'Call Back Requested' THEN 1 ELSE 0 END) AS call_back_requested, SUM(CASE WHEN c.call_result = 'Switched Off' THEN 1
+        ELSE 0 END) AS switched_off, SUM(CASE WHEN c.call_result = 'Out of Coverage' THEN 1 ELSE 0 END) AS out_of_coverage, SUM(CASE WHEN c.call_result = 'Wrong Number' THEN 1
+        ELSE 0 END) AS wrong_number, SUM(CASE WHEN c.call_result = 'DND/Not Interested' THEN 1 ELSE 0 END) AS dnd_not_interested FROM customers c INNER JOIN caller ON caller.id = c.caller_id LEFT JOIN call_logs cl ON cl.customer_id = c.id AND cl.caller_id = c.caller_id ${whereClause} GROUP BY caller.id, caller.fullname ORDER BY caller.fullname ASC`;
 
     const [result] = await pool.execute(SQL, params);
-
     return res.status(200).json({
       success: true,
       message: "Caller performance report fetched successfully",
