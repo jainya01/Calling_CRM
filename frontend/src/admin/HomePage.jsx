@@ -231,7 +231,7 @@ function HomePage() {
 
     return Object.values(locationMap)
       .sort((a, b) => b.total - a.total)
-      .slice(0, 5);
+      .slice(0, 10);
   }, [customers]);
 
   return (

@@ -32,10 +32,6 @@ function ServicesEdit() {
       newErrors.service_name = "Service name is required";
     }
 
-    if (subCategories.length === 0) {
-      newErrors.sub_category = "SubCategory name is required";
-    }
-
     if (!status) {
       newErrors.status = "Status is required";
     }
@@ -60,7 +56,7 @@ function ServicesEdit() {
       toast.success("Service updated successfully");
       setTimeout(() => {
         navigate("/admin/services");
-      }, 1000);
+      }, 500);
     } catch (error) {
       console.error("error", error);
       toast.error("Failed to update service");
@@ -218,7 +214,6 @@ function ServicesEdit() {
                     <div className="col-md-6 mb-2">
                       <label className="form-label" htmlFor="sub_category">
                         Sub Category
-                        <span className="text-danger fw-bold ms-1">*</span>
                       </label>
 
                       <div className="d-flex">

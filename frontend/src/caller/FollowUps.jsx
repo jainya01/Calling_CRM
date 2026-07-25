@@ -14,6 +14,10 @@ import axios from "axios";
 import { ToastContainer, toast } from "react-toastify";
 import { useUserContext } from "../context/UserContext";
 import { Link } from "react-router-dom";
+import { TimePicker } from "@mui/x-date-pickers/TimePicker";
+import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
+import dayjs from "dayjs";
 
 function FollowUps() {
   const API_URL = import.meta.env.VITE_API_URL;
@@ -793,6 +797,11 @@ function FollowUps() {
                               <>
                                 {services
                                   .filter((item) => item.status === "Active")
+                                  .sort((a, b) =>
+                                    a.service_name.localeCompare(
+                                      b.service_name,
+                                    ),
+                                  )
                                   .map((item) => (
                                     <option
                                       key={item.id}
@@ -1007,13 +1016,38 @@ function FollowUps() {
                                       Next Follow-up Time{" "}
                                       <span className="text-danger">*</span>
                                     </label>
-                                    <input
-                                      type="time"
-                                      className="form-control custom-input"
-                                      name="schedule_time"
-                                      value={leads.schedule_time}
-                                      onChange={onInputChange}
-                                    />
+
+                                    <LocalizationProvider
+                                      dateAdapter={AdapterDayjs}
+                                    >
+                                      <TimePicker
+                                        ampm={true}
+                                        value={
+                                          leads.schedule_time
+                                            ? dayjs(
+                                                `2024-01-01 ${leads.schedule_time}`,
+                                              )
+                                            : null
+                                        }
+                                        onChange={(value) =>
+                                          onInputChange({
+                                            target: {
+                                              name: "schedule_time",
+                                              value: value
+                                                ? dayjs(value).format("hh:mm A")
+                                                : "",
+                                            },
+                                          })
+                                        }
+                                        slotProps={{
+                                          textField: {
+                                            className:
+                                              "form-control custom-input",
+                                            size: "small",
+                                          },
+                                        }}
+                                      />
+                                    </LocalizationProvider>
                                   </div>
 
                                   <div className="col-12 col-md-6 mb-3">

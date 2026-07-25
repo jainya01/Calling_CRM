@@ -720,6 +720,11 @@ function CallerLeads() {
                               <>
                                 {services
                                   .filter((item) => item.status === "Active")
+                                  .sort((a, b) =>
+                                    a.service_name.localeCompare(
+                                      b.service_name,
+                                    ),
+                                  )
                                   .map((item) => (
                                     <option
                                       key={item.id}
@@ -927,20 +932,6 @@ function CallerLeads() {
                                       onChange={onInputChange}
                                     />
                                   </div>
-
-                                  {/* <div className="col-12 col-md-6 mb-3">
-                                    <label className="form-label custom-label">
-                                      Next Follow-up Time{" "}
-                                      <span className="text-danger">*</span>
-                                    </label>
-                                    <input
-                                      type="time"
-                                      className="form-control custom-input"
-                                      name="schedule_time"
-                                      value={leads.schedule_time}
-                                      onChange={onInputChange}
-                                    />
-                                  </div> */}
 
                                   <div className="col-12 col-md-6 mb-3">
                                     <label className="form-label custom-label">

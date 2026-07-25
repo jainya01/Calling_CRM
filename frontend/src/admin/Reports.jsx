@@ -157,8 +157,7 @@ function Reports() {
         item.status === "Follow-up Pending" &&
         item.schedule_date &&
         item.schedule_time &&
-        item.call_count < 5 &&
-        isInDateRange(item.created_at),
+        item.call_count < 5,
     ).length;
   };
 
@@ -249,6 +248,7 @@ function Reports() {
 
     try {
       const callerIds = filteredCaller.map((item) => item.id);
+      console.log("callerIds", callerIds);
       const response = await axios.post(
         `${API_URL}/caller-performance-report`,
         {
@@ -260,6 +260,7 @@ function Reports() {
       );
 
       const data = response.data.result;
+      console.table(data);
       const doc = new jsPDF("landscape", "mm", "a4");
       doc.setFont("helvetica", "bold");
       doc.setFontSize(18);

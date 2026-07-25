@@ -250,9 +250,13 @@ function Customers() {
                           <option value="" hidden>
                             All Service
                           </option>
+
                           {Array.isArray(service) ? (
                             service
                               .filter((item) => item.status === "Active")
+                              .sort((a, b) =>
+                                a.service_name.localeCompare(b.service_name),
+                              )
                               .map((item) => (
                                 <option key={item.id} value={item.service_name}>
                                   {item.service_name}
@@ -263,7 +267,6 @@ function Customers() {
                           )}
                         </select>
                       </div>
-
                       <div>
                         <select
                           className="form-select sector-wise"
@@ -315,7 +318,7 @@ function Customers() {
                             <th>NAME</th>
                             <th>TYPE</th>
                             <th>PHONE</th>
-                            <th>SERVICE</th>
+                            <th>SERVICES</th>
                             <th>STATUS</th>
                             <th>CALLER</th>
                             <th>ACTION</th>

@@ -33,7 +33,7 @@ const ADMIN_LINKS = [
 
   { path: "/admin/services", label: "Services", icon: faTools },
 
-  { path: "/admin/status", label: "Status", icon: faListCheck },
+  { path: "/admin/status", label: "Lead Status", icon: faListCheck },
   { path: "/admin/bulk-upload", label: "Bulk Upload", icon: faUpload },
   { path: "/admin/settings", label: "Settings", icon: faCog },
 ];

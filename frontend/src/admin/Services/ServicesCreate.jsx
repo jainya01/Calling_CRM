@@ -20,7 +20,6 @@ function ServicesCreate() {
   });
 
   const { service_name, status, notes } = service;
-
   const [errors, setErrors] = useState({});
 
   const validateForm = () => {
@@ -28,10 +27,6 @@ function ServicesCreate() {
 
     if (!service_name.trim()) {
       newErrors.service_name = "Service name is required";
-    }
-
-    if (subCategories.length === 0) {
-      newErrors.sub_category = "SubCategory name is required";
     }
 
     if (!status) {
@@ -60,7 +55,7 @@ function ServicesCreate() {
 
       setTimeout(() => {
         navigate("/admin/services");
-      }, 1000);
+      }, 500);
     } catch (error) {
       console.error("error", error);
       toast.error("Failed to add service");
@@ -193,8 +188,7 @@ function ServicesCreate() {
 
                         <div className="col-md-6 mb-2">
                           <label className="form-label" htmlFor="sub_category">
-                            Sub Category
-                            <span className="text-danger fw-bold ms-1">*</span>
+                            Sub Category{" "}
                           </label>
 
                           <div className="d-flex">
