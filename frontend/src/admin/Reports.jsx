@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import "../App.css";
 import { authHeader } from "../utils/authHeader";
 import axios from "axios";
@@ -8,6 +8,7 @@ import {
   faCalendar,
   faDownload,
   faFile,
+  faChevronDown,
 } from "@fortawesome/free-solid-svg-icons";
 import {
   ResponsiveContainer,
@@ -29,10 +30,16 @@ import autoTable from "jspdf-autotable";
 function Reports() {
   const API_URL = import.meta.env.VITE_API_URL;
 
+  const [dateFilter, setDateFilter] = useState("weekly");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [appliedFilter, setAppliedFilter] = useState("weekly");
+  const [showDateFilter, setShowDateFilter] = useState(false);
   const [report, setReport] = useState([]);
   const [caller, setCaller] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState("");
+  const dropdownRef = useRef(null);
 
   useEffect(() => {
     const allData = async () => {
@@ -72,6 +79,45 @@ function Reports() {
     { name: "Remaining Leads", color: "#5d697e" },
   ];
 
+  const isInDateRange = useCallback(
+    (date) => {
+      const created = new Date(date);
+      const today = new Date();
+
+      switch (appliedFilter) {
+        case "weekly": {
+          const from = new Date(today);
+          from.setDate(from.getDate() - 7);
+          return created >= from && created <= today;
+        }
+
+        case "halfYearly": {
+          const from = new Date(today);
+          from.setMonth(from.getMonth() - 6);
+          return created >= from && created <= today;
+        }
+
+        case "yearly": {
+          const from = new Date(today);
+          from.setFullYear(from.getFullYear() - 1);
+          return created >= from && created <= today;
+        }
+
+        case "custom":
+          return (
+            fromDate &&
+            toDate &&
+            created >= new Date(fromDate) &&
+            created <= new Date(`${toDate}T23:59:59`)
+          );
+
+        default:
+          return true;
+      }
+    },
+    [appliedFilter, fromDate, toDate],
+  );
+
   const totalPendingFollowUps = () => {
     return customers.filter(
       (item) =>
@@ -88,14 +134,19 @@ function Reports() {
 
   const totalCalls = (callerId) => {
     return report.filter(
-      (item) => item.caller_id === callerId && item.call_status !== null,
+      (item) =>
+        item.caller_id === callerId &&
+        item.call_status !== null &&
+        isInDateRange(item.created_at),
     ).length;
   };
 
   const totalConversions = (callerId) => {
     return report.filter(
       (item) =>
-        item.caller_id === callerId && item.call_log_status === "Converted",
+        item.caller_id === callerId &&
+        item.call_log_status === "Converted" &&
+        isInDateRange(item.created_at),
     ).length;
   };
 
@@ -106,7 +157,8 @@ function Reports() {
         item.status === "Follow-up Pending" &&
         item.schedule_date &&
         item.schedule_time &&
-        item.call_count < 5,
+        item.call_count < 5 &&
+        isInDateRange(item.created_at),
     ).length;
   };
 
@@ -123,9 +175,16 @@ function Reports() {
   const filteredCaller = useMemo(() => {
     const keyword = search.toLowerCase();
     return caller.filter((item) => {
-      return item.fullname?.toLowerCase().includes(keyword);
+      const hasCalls = report.some(
+        (r) =>
+          r.caller_id === item.id &&
+          r.call_status !== null &&
+          isInDateRange(r.created_at),
+      );
+
+      return item.fullname?.toLowerCase().includes(keyword) && hasCalls;
     });
-  }, [caller, search]);
+  }, [caller, report, search, isInDateRange]);
 
   const totalPages = Math.ceil(filteredCaller.length / itemsPerPage);
   const startIndex = (currentPage - 1) * itemsPerPage;
@@ -161,7 +220,12 @@ function Reports() {
       const callerIds = filteredCaller.map((item) => item.id);
       const response = await axios.post(
         `${API_URL}/download-csv`,
-        { callerIds },
+        {
+          callerIds,
+          dateFilter: appliedFilter,
+          fromDate,
+          toDate,
+        },
         {
           responseType: "blob",
         },
@@ -187,8 +251,14 @@ function Reports() {
       const callerIds = filteredCaller.map((item) => item.id);
       const response = await axios.post(
         `${API_URL}/caller-performance-report`,
-        { callerIds },
+        {
+          callerIds,
+          dateFilter: appliedFilter,
+          fromDate,
+          toDate,
+        },
       );
+
       const data = response.data.result;
       const doc = new jsPDF("landscape", "mm", "a4");
       doc.setFont("helvetica", "bold");
@@ -216,6 +286,7 @@ function Reports() {
 
       autoTable(doc, {
         startY: 32,
+
         head: [
           [
             "S/N",
@@ -253,6 +324,7 @@ function Reports() {
         ]),
 
         theme: "grid",
+
         styles: {
           font: "helvetica",
           fontSize: 9,
@@ -294,15 +366,17 @@ function Reports() {
           right: 8,
         },
 
-        didDrawPage: function () {
+        didDrawPage: () => {
           const pageSize = doc.internal.pageSize;
           const pageHeight = pageSize.height || pageSize.getHeight();
           const pageWidth = pageSize.width || pageSize.getWidth();
+
           doc.setFontSize(10);
           doc.setTextColor(120);
+
           doc.text(
             `Page ${doc.getCurrentPageInfo().pageNumber}`,
-            pageWidth - 30,
+            pageWidth - 25,
             pageHeight - 8,
           );
         },
@@ -313,6 +387,17 @@ function Reports() {
       console.error(error);
     }
   };
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setShowDateFilter(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   return (
     <>
@@ -372,9 +457,136 @@ function Reports() {
             </div>
 
             <div className="d-flex flex-nowrap gap-2">
-              <div className="d-flex flex-row align-items-center border rounded-3 bg-white w-100 download-csv text-nowrap">
-                <FontAwesomeIcon icon={faCalendar} className="me-1" />
-                <span>Last 7 days</span>
+              <div className="position-relative d-inline-block">
+                <div
+                  className="d-flex align-items-center justify-content-between border rounded-3 bg-white px-3 py-2 download-csv"
+                  style={{ cursor: "pointer", minWidth: "181px" }}
+                  onClick={() => setShowDateFilter(!showDateFilter)}
+                >
+                  <div className="d-flex align-items-center">
+                    <FontAwesomeIcon icon={faCalendar} className="me-2" />
+                    <span>
+                      {dateFilter === "weekly"
+                        ? "Weekly"
+                        : dateFilter === "halfYearly"
+                          ? "Half Yearly"
+                          : dateFilter === "yearly"
+                            ? "Yearly"
+                            : "Custom Range"}
+                    </span>
+                  </div>
+
+                  <FontAwesomeIcon icon={faChevronDown} />
+                </div>
+
+                {showDateFilter && (
+                  <div
+                    ref={dropdownRef}
+                    className="position-absolute shadow border rounded-4 p-3 mt-2 date-filter-dropdown"
+                  >
+                    <div className="form-check mb-2">
+                      <input
+                        className="form-check-input"
+                        type="radio"
+                        id="weekly"
+                        name="dateFilter"
+                        checked={dateFilter === "weekly"}
+                        onChange={() => setDateFilter("weekly")}
+                      />
+                      <label className="form-check-label" htmlFor="weekly">
+                        Weekly
+                      </label>
+                    </div>
+
+                    <div className="form-check mb-2">
+                      <input
+                        className="form-check-input"
+                        type="radio"
+                        id="halfYearly"
+                        name="dateFilter"
+                        checked={dateFilter === "halfYearly"}
+                        onChange={() => setDateFilter("halfYearly")}
+                      />
+                      <label className="form-check-label" htmlFor="halfYearly">
+                        Half Yearly
+                      </label>
+                    </div>
+
+                    <div className="form-check mb-2">
+                      <input
+                        className="form-check-input"
+                        type="radio"
+                        id="yearly"
+                        name="dateFilter"
+                        checked={dateFilter === "yearly"}
+                        onChange={() => setDateFilter("yearly")}
+                      />
+                      <label className="form-check-label" htmlFor="yearly">
+                        Yearly
+                      </label>
+                    </div>
+
+                    <div className="form-check mb-3">
+                      <input
+                        className="form-check-input"
+                        type="radio"
+                        id="custom"
+                        name="dateFilter"
+                        checked={dateFilter === "custom"}
+                        onChange={() => setDateFilter("custom")}
+                      />
+                      <label className="form-check-label" htmlFor="custom">
+                        Custom Range
+                      </label>
+                    </div>
+
+                    {dateFilter === "custom" && (
+                      <>
+                        <div className="mb-2">
+                          <label className="form-label">From</label>
+                          <input
+                            type="date"
+                            className="form-control"
+                            value={fromDate}
+                            onChange={(e) => setFromDate(e.target.value)}
+                          />
+                        </div>
+
+                        <div className="mb-3">
+                          <label className="form-label">To</label>
+                          <input
+                            type="date"
+                            className="form-control"
+                            value={toDate}
+                            onChange={(e) => setToDate(e.target.value)}
+                          />
+                        </div>
+                      </>
+                    )}
+
+                    <div className="d-flex justify-content-end gap-2">
+                      <button
+                        className="btn btn-secondary btn-sm rounded-3"
+                        onClick={() => {
+                          setAppliedFilter(dateFilter);
+                          setShowDateFilter(false);
+                        }}
+                      >
+                        Cancel
+                      </button>
+
+                      <button
+                        className="btn btn-success btn-sm rounded-3"
+                        onClick={() => {
+                          setAppliedFilter(dateFilter);
+                          setShowDateFilter(false);
+                        }}
+                      >
+                        Apply
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div

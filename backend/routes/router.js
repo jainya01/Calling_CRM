@@ -275,18 +275,95 @@ router.put(
   }),
 );
 
+// router.get(
+//   "/allcustomers",
+//   authenticate,
+//   asyncHandler(async (req, res) => {
+//     const cacheKey = "crm1:allcustomers:all";
+//     const cache = await redisClient.get(cacheKey);
+//     if (cache) {
+//       return res.status(200).json(JSON.parse(cache));
+//     }
+
+//     const SQL = `
+//     SELECT
+//       customers.id,
+//       customers.name,
+//       customers.phone,
+//       customers.service,
+//       customers.status,
+//       customers.customer_type,
+//       customers.current_status,
+//       DATE_FORMAT(customers.schedule_date, '%Y-%m-%d') AS schedule_date,
+//       customers.schedule_time,
+//       customers.call_count,
+//       customers.caller_id,
+//       customers.state,
+//       customers.district,
+//       customers.created_at,
+//       customers.updated_at,
+//       customers.last_call_at,
+//       caller.fullname,
+//       customers.notes
+//     FROM customers
+//     LEFT JOIN caller
+//       ON customers.caller_id = caller.id
+//     ORDER BY customers.id DESC`;
+
+//     const [result] = await pool.execute(SQL);
+
+//     if (result.length <= 0) {
+//       const error = new Error("data not found");
+//       error.statusCode = 404;
+//       throw error;
+//     }
+
+//     const response = {
+//       success: true,
+//       message: "data fetched successfully",
+//       count: result.length,
+//       result,
+//     };
+
+//     await redisClient.setEx(cacheKey, 60, JSON.stringify(response));
+//     return res.status(200).json(response);
+//   }),
+// );
+
 router.get(
   "/allcustomers",
   authenticate,
   asyncHandler(async (req, res) => {
-    const cacheKey = "crm1:allcustomers:all";
+    let { callerIds } = req.query;
+
+    if (callerIds) {
+      callerIds = callerIds
+        .split(",")
+        .map((id) => id.trim())
+        .filter((id) => id !== "");
+    } else {
+      callerIds = [];
+    }
+
+    const cacheKey = `crm1:allcustomers:${callerIds.join(",") || "all"}`;
     const cache = await redisClient.get(cacheKey);
+
     if (cache) {
       return res.status(200).json(JSON.parse(cache));
     }
 
+    const params = [];
+    let whereClause = "";
+
+    if (callerIds.length > 0) {
+      whereClause = `
+        WHERE customers.caller_id IN (${callerIds.map(() => "?").join(",")})
+      `;
+      params.push(...callerIds);
+    }
+
     const SQL = `
-      SELECT 
+      SELECT
         customers.id,
         customers.name,
         customers.phone,
@@ -296,32 +373,36 @@ router.get(
         customers.current_status,
         DATE_FORMAT(customers.schedule_date, '%Y-%m-%d') AS schedule_date,
         customers.schedule_time,
-        customers.priority,
-        customers.reminder,
         customers.call_count,
         customers.caller_id,
         customers.state,
         customers.district,
         customers.created_at,
         customers.updated_at,
+        customers.last_call_at,
         caller.fullname,
         customers.notes
       FROM customers
       LEFT JOIN caller
-      ON customers.caller_id = caller.id
+        ON customers.caller_id = caller.id
+      ${whereClause}
       ORDER BY customers.id DESC
     `;
 
-    const [result] = await pool.execute(SQL);
+    const [result] = await pool.execute(SQL, params);
+
     if (result.length <= 0) {
-      const error = new Error("data not found");
-      error.statusCode = 404;
-      throw error;
+      return res.status(404).json({
+        success: false,
+        message: "Data not found",
+        count: 0,
+        result: [],
+      });
     }
 
     const response = {
       success: true,
-      message: "data fetched successfully",
+      message: "Data fetched successfully",
       count: result.length,
       result,
     };
@@ -329,7 +410,7 @@ router.get(
     await redisClient.setEx(cacheKey, 60, JSON.stringify(response));
 
     return res.status(200).json(response);
-  }),
+  })
 );
 
 router.get(
@@ -342,7 +423,7 @@ router.get(
       return res.status(200).json(JSON.parse(cache));
     }
 
-    const SQL = "SELECT name, phone, service, status FROM  customers";
+    const SQL = "SELECT name, phone, service, status FROM customers";
     const [result] = await pool.execute(SQL);
 
     if (result.length <= 0) {
@@ -733,7 +814,7 @@ router.get(
     }
 
     const SQL =
-      "SELECT id, fullname, phone, alternate_phone, email, role, status, notes FROM caller ORDER BY id DESC LIMIT 20";
+      "SELECT id, fullname, phone, alternate_phone, email, role, status, notes, created_at FROM caller ORDER BY id DESC LIMIT 20";
 
     const [result] = await pool.execute(SQL);
 
@@ -1437,7 +1518,7 @@ router.post(
 
     await pool.execute(
       `UPDATE customers
-       SET
+   SET
       name = COALESCE(NULLIF(?, ''), name),
       customer_type = COALESCE(NULLIF(?, ''), customer_type),
       customer_status = COALESCE(NULLIF(?, ''), customer_status),
@@ -1452,9 +1533,10 @@ router.post(
       reminder = ?,
       reschedule_note = ?,
       call_count = COALESCE(call_count, 0) + 1,
-      current_status = 'Completed'
-      WHERE id = ?
-      AND caller_id = ?`,
+      current_status = 'Completed',
+      last_call_at = NOW()
+   WHERE id = ?
+   AND caller_id = ?`,
       [
         name ?? null,
         customer_type ?? null,
@@ -1629,47 +1711,95 @@ router.get(
   }),
 );
 
-// download csv file
+// download pdf & csv file
 
 router.post(
   "/download-csv",
   authenticate,
   asyncHandler(async (req, res) => {
-    const { callerIds } = req.body;
-
+    const { callerIds, dateFilter, fromDate, toDate } = req.body;
+    const params = [];
     let whereClause = `
       WHERE customers.caller_id IS NOT NULL
-        AND customers.service IS NOT NULL
-      `;
+      AND customers.service IS NOT NULL
+      AND customers.last_call_at IS NOT NULL
+    `;
 
-    const params = [];
     if (Array.isArray(callerIds) && callerIds.length > 0) {
-      whereClause += ` AND caller.id IN (${callerIds.map(() => "?").join(",")})`;
+      whereClause += `
+        AND caller.id IN (${callerIds.map(() => "?").join(",")})
+      `;
       params.push(...callerIds);
+    }
+
+    switch (dateFilter) {
+      case "weekly":
+        whereClause += `
+          AND DATE(customers.last_call_at)
+          BETWEEN DATE_SUB(CURDATE(), INTERVAL 7 DAY)
+          AND CURDATE()
+        `;
+        break;
+
+      case "halfYearly":
+        whereClause += `
+          AND DATE(customers.last_call_at)
+          BETWEEN DATE_SUB(CURDATE(), INTERVAL 6 MONTH)
+          AND CURDATE()
+        `;
+        break;
+
+      case "yearly":
+        whereClause += `
+          AND DATE(customers.last_call_at)
+          BETWEEN DATE_SUB(CURDATE(), INTERVAL 1 YEAR)
+          AND CURDATE()
+        `;
+        break;
+
+      case "custom":
+        if (fromDate && toDate) {
+          whereClause += `
+            AND DATE(customers.last_call_at) BETWEEN ? AND ?
+          `;
+          params.push(fromDate, toDate);
+        }
+        break;
+
+      default:
+        whereClause += `
+          AND DATE(customers.last_call_at)
+          BETWEEN DATE_SUB(CURDATE(), INTERVAL 7 DAY)
+          AND CURDATE()
+        `;
     }
 
     const SQL = `
       SELECT
-      caller.fullname,
-      COUNT(customers.id) AS total_calls,
-      SUM(CASE WHEN customers.current_status = 'Completed' THEN 1 ELSE 0 END) AS converted,
-      SUM(CASE WHEN customers.current_status = 'Follow Up' THEN 1 ELSE 0 END) AS follow_ups,
-      SUM(CASE WHEN customers.call_result = 'Connected' THEN 1 ELSE 0 END) AS connected,
-      SUM(CASE WHEN customers.call_result = 'Busy' THEN 1 ELSE 0 END) AS busy,
-      SUM(CASE WHEN customers.call_result = 'Rejected' THEN 1 ELSE 0 END) AS rejected,
-      SUM(CASE WHEN customers.call_result = 'Unanswered' THEN 1 ELSE 0 END) AS unanswered,
-      SUM(CASE WHEN customers.call_result = 'Call Back Requested' THEN 1 ELSE 0 END) AS call_back_requested,
-      SUM(CASE WHEN customers.call_result = 'Switched Off' THEN 1 ELSE 0 END) AS switched_off,
-      SUM(CASE WHEN customers.call_result = 'Out of Coverage' THEN 1 ELSE 0 END) AS out_of_coverage,
-      SUM(CASE WHEN customers.call_result = 'Wrong Number' THEN 1 ELSE 0 END) AS wrong_number,
-      SUM(CASE WHEN customers.call_result = 'DND/Not Interested' THEN 1 ELSE 0 END) AS dnd_not_interested
-      FROM caller LEFT JOIN customers ON customers.caller_id = caller.id ${whereClause}
-      GROUP BY caller.id, caller.fullname ORDER BY caller.fullname`;
+        caller.fullname,
+        COUNT(customers.id) AS total_calls,
+        SUM(CASE WHEN customers.current_status = 'Completed' THEN 1 ELSE 0 END) AS converted,
+        SUM(CASE WHEN customers.current_status = 'Follow Up' THEN 1 ELSE 0 END) AS follow_ups,
+        SUM(CASE WHEN customers.call_result = 'Connected' THEN 1 ELSE 0 END) AS connected,
+        SUM(CASE WHEN customers.call_result = 'Busy' THEN 1 ELSE 0 END) AS busy,
+        SUM(CASE WHEN customers.call_result = 'Rejected' THEN 1 ELSE 0 END) AS rejected,
+        SUM(CASE WHEN customers.call_result = 'Unanswered' THEN 1 ELSE 0 END) AS unanswered,
+        SUM(CASE WHEN customers.call_result = 'Call Back Requested' THEN 1 ELSE 0 END) AS call_back_requested,
+        SUM(CASE WHEN customers.call_result = 'Switched Off' THEN 1 ELSE 0 END) AS switched_off,
+        SUM(CASE WHEN customers.call_result = 'Out of Coverage' THEN 1 ELSE 0 END) AS out_of_coverage,
+        SUM(CASE WHEN customers.call_result = 'Wrong Number' THEN 1 ELSE 0 END) AS wrong_number,
+        SUM(CASE WHEN customers.call_result = 'DND/Not Interested' THEN 1 ELSE 0 END) AS dnd_not_interested
+      FROM customers
+      INNER JOIN caller
+        ON caller.id = customers.caller_id
+      ${whereClause}
+      GROUP BY caller.id, caller.fullname
+      ORDER BY caller.fullname
+    `;
 
     const [customers] = await pool.execute(SQL, params);
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet("Customers");
-
     worksheet.columns = [
       { header: "CALLER NAME", key: "fullname", width: 30 },
       { header: "TOTAL CALLS", key: "total_calls", width: 15 },
@@ -1702,25 +1832,7 @@ router.post(
       horizontal: "center",
     };
 
-    customers.forEach((item) => {
-      worksheet.addRow({
-        fullname: item.fullname,
-        total_calls: item.total_calls,
-        converted: item.converted,
-        follow_ups: item.follow_ups,
-
-        connected: item.connected,
-        busy: item.busy,
-        rejected: item.rejected,
-        unanswered: item.unanswered,
-        call_back_requested: item.call_back_requested,
-        switched_off: item.switched_off,
-        out_of_coverage: item.out_of_coverage,
-        wrong_number: item.wrong_number,
-        dnd_not_interested: item.dnd_not_interested,
-      });
-    });
-
+    customers.forEach((item) => worksheet.addRow(item));
     res.setHeader(
       "Content-Type",
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1728,7 +1840,7 @@ router.post(
 
     res.setHeader(
       "Content-Disposition",
-      'attachment; filename="customers.xlsx"',
+      'attachment; filename="Caller-Performance-Report.xlsx"',
     );
 
     await workbook.xlsx.write(res);
@@ -1740,45 +1852,142 @@ router.post(
   "/caller-performance-report",
   authenticate,
   asyncHandler(async (req, res) => {
-    const { callerIds } = req.body;
-    let whereClause = `WHERE customers.caller_id IS NOT NULL AND customers.service IS NOT NULL`;
+    const { callerIds, dateFilter, fromDate, toDate } = req.body;
     const params = [];
+    let whereClause = `
+      WHERE customers.caller_id IS NOT NULL
+      AND customers.service IS NOT NULL
+      AND customers.last_call_at IS NOT NULL
+    `;
+
     if (Array.isArray(callerIds) && callerIds.length > 0) {
-      whereClause += ` AND caller.id IN (${callerIds.map(() => "?").join(",")})`;
+      whereClause += `
+        AND caller.id IN (${callerIds.map(() => "?").join(",")})
+      `;
       params.push(...callerIds);
+    }
+
+    switch (dateFilter) {
+      case "weekly":
+        whereClause += `
+          AND DATE(customers.last_call_at)
+          BETWEEN DATE_SUB(CURDATE(), INTERVAL 7 DAY)
+          AND CURDATE()
+        `;
+        break;
+
+      case "halfYearly":
+        whereClause += `
+          AND DATE(customers.last_call_at)
+          BETWEEN DATE_SUB(CURDATE(), INTERVAL 6 MONTH)
+          AND CURDATE()
+        `;
+        break;
+
+      case "yearly":
+        whereClause += `
+          AND DATE(customers.last_call_at)
+          BETWEEN DATE_SUB(CURDATE(), INTERVAL 1 YEAR)
+          AND CURDATE()
+        `;
+        break;
+
+      case "custom":
+        if (fromDate && toDate) {
+          whereClause += `
+            AND DATE(customers.last_call_at) BETWEEN ? AND ?
+          `;
+          params.push(fromDate, toDate);
+        }
+        break;
+
+      default:
+        whereClause += `
+          AND DATE(customers.last_call_at)
+          BETWEEN DATE_SUB(CURDATE(), INTERVAL 7 DAY)
+          AND CURDATE()
+        `;
     }
 
     const SQL = `
       SELECT
-      caller.fullname,
-      COUNT(customers.id) AS total_calls,
-      SUM(CASE WHEN customers.current_status = 'Completed' THEN 1 ELSE 0 END) AS converted,
-      SUM(CASE WHEN customers.current_status = 'Follow Up' THEN 1 ELSE 0 END) AS follow_ups,
-      SUM(CASE WHEN customers.call_result = 'Connected' THEN 1 ELSE 0 END) AS connected,
-      SUM(CASE WHEN customers.call_result = 'Busy' THEN 1 ELSE 0 END) AS busy,
-      SUM(CASE WHEN customers.call_result = 'Rejected' THEN 1 ELSE 0 END) AS rejected,
-      SUM(CASE WHEN customers.call_result = 'Unanswered' THEN 1 ELSE 0 END) AS unanswered,
-      SUM(CASE WHEN customers.call_result = 'Call Back Requested' THEN 1 ELSE 0 END) AS call_back_requested,
-      SUM(CASE WHEN customers.call_result = 'Switched Off' THEN 1 ELSE 0 END) AS switched_off,
-      SUM(CASE WHEN customers.call_result = 'Out of Coverage' THEN 1 ELSE 0 END) AS out_of_coverage,
-      SUM(CASE WHEN customers.call_result = 'Wrong Number' THEN 1 ELSE 0 END) AS wrong_number,
-      SUM(CASE WHEN customers.call_result = 'DND/Not Interested' THEN 1 ELSE 0 END) AS dnd_not_interested
-      FROM caller LEFT JOIN customers ON customers.caller_id = caller.id ${whereClause}
-      GROUP BY caller.id, caller.fullname ORDER BY caller.fullname`;
+        caller.fullname,
 
-    const [customers] = await pool.execute(SQL, params);
+        COUNT(customers.id) AS total_calls,
 
-    if (customers.length === 0) {
-      const error = new Error("No data found");
-      error.statusCode = 404;
-      throw error;
-    }
+        SUM(CASE
+              WHEN customers.current_status = 'Completed'
+              THEN 1 ELSE 0
+            END) AS converted,
 
-    res.status(200).json({
+        SUM(CASE
+              WHEN customers.current_status = 'Follow Up'
+              THEN 1 ELSE 0
+            END) AS follow_ups,
+
+        SUM(CASE
+              WHEN customers.call_result = 'Connected'
+              THEN 1 ELSE 0
+            END) AS connected,
+
+        SUM(CASE
+              WHEN customers.call_result = 'Busy'
+              THEN 1 ELSE 0
+            END) AS busy,
+
+        SUM(CASE
+              WHEN customers.call_result = 'Rejected'
+              THEN 1 ELSE 0
+            END) AS rejected,
+
+        SUM(CASE
+              WHEN customers.call_result = 'Unanswered'
+              THEN 1 ELSE 0
+            END) AS unanswered,
+
+        SUM(CASE
+              WHEN customers.call_result = 'Call Back Requested'
+              THEN 1 ELSE 0
+            END) AS call_back_requested,
+
+        SUM(CASE
+              WHEN customers.call_result = 'Switched Off'
+              THEN 1 ELSE 0
+            END) AS switched_off,
+
+        SUM(CASE
+              WHEN customers.call_result = 'Out of Coverage'
+              THEN 1 ELSE 0
+            END) AS out_of_coverage,
+
+        SUM(CASE
+              WHEN customers.call_result = 'Wrong Number'
+              THEN 1 ELSE 0
+            END) AS wrong_number,
+
+        SUM(CASE
+              WHEN customers.call_result = 'DND/Not Interested'
+              THEN 1 ELSE 0
+            END) AS dnd_not_interested
+
+      FROM customers
+
+      INNER JOIN caller
+        ON caller.id = customers.caller_id
+
+      ${whereClause}
+
+      GROUP BY caller.id, caller.fullname
+
+      ORDER BY caller.fullname
+    `;
+
+    const [result] = await pool.execute(SQL, params);
+    return res.status(200).json({
       success: true,
       message: "Caller performance report fetched successfully",
-      count: customers.length,
-      result: customers,
+      count: result.length,
+      result,
     });
   }),
 );
