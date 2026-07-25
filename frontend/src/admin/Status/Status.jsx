@@ -34,16 +34,16 @@ function Services() {
     );
 
     if (!confirmDelete) return;
-
     try {
-      await axios.delete(`${API_URL}/statusdelete/${id}`, {
+      const response = await axios.delete(`${API_URL}/statusdelete/${id}`, {
         headers: authHeader(),
       });
+
       setStatus((prev) => prev.filter((item) => item.id !== id));
-      toast.success("Status deleted successfully");
+      toast.success(response.data.message);
     } catch (error) {
-      console.error("error", error);
-      toast.error("Failed to delete status");
+      console.error(error);
+      toast.error(error.response?.data?.message || "Failed to delete status");
     }
   };
 
@@ -118,15 +118,17 @@ function Services() {
         <div className="p-2 p-lg-3 mt-2">
           <div className="d-flex flex-row flex-wrap justify-content-between align-items-md-center mb-4">
             <div>
-              <h5 className="fw-bold overview-dashboard">Status Management</h5>
+              <h5 className="fw-bold overview-dashboard">
+                Lead Status Management
+              </h5>
               <p className="text-muted mb-md-0 fw-bold overview-lead">
-                Manage status
+                Manage Lead Status
               </p>
             </div>
 
             <div>
               <Link className="btn user-added-btn" to="/admin/status/create">
-                + Add Status
+                + Add Lead Status
               </Link>
             </div>
           </div>
@@ -215,7 +217,7 @@ function Services() {
                                 colSpan="4"
                                 className="text-center py-3 fw-bold text-muted"
                               >
-                                No status available
+                                No lead status available
                               </td>
                             </tr>
                           )}

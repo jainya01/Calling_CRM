@@ -301,11 +301,10 @@ router.get(
       customers.state,
       customers.district,
       customers.created_at,
-      customers.updated_at,
       customers.last_call_at,
       caller.fullname
-    FROM customers
-    LEFT JOIN caller
+      FROM customers
+      LEFT JOIN caller
       ON customers.caller_id = caller.id ORDER BY customers.id DESC`;
 
     const [result] = await pool.execute(SQL);
@@ -661,7 +660,6 @@ router.delete(
     }
 
     const documents = caller[0];
-
     const documentFields = [
       "high_school_certificate",
       "intermediate_certificate",
@@ -893,22 +891,42 @@ router.delete(
   authenticate,
   asyncHandler(async (req, res) => {
     const { id } = req.params;
-    const SQL = "DELETE FROM status WHERE id = ?";
-    const [result] = await pool.execute(SQL, [id]);
+
+    const [status] = await pool.execute("SELECT * FROM status WHERE id = ?", [
+      id,
+    ]);
+
+    if (status.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Status not found",
+      });
+    }
+
+    if (status[0].status_name === "Follow-up Pending") {
+      return res.status(400).json({
+        success: false,
+        message:
+          "This lead status is used for scheduling follow-ups in caller dashboard. You cannot delete it.",
+      });
+    }
+
+    const [result] = await pool.execute("DELETE FROM status WHERE id = ?", [
+      id,
+    ]);
 
     if (result.affectedRows <= 0) {
-      const error = new Error("Status not deleted");
-      error.statusCode = 404;
-      throw error;
+      return res.status(404).json({
+        success: false,
+        message: "Status not deleted",
+      });
     }
 
     await redisClient.del(`crm1:somestatus:${id}`);
     await redisClient.del("crm1:allstatusdata:all");
-
     return res.status(200).json({
       success: true,
-      message: "data deleted successfully",
-      result,
+      message: "Status deleted successfully",
     });
   }),
 );

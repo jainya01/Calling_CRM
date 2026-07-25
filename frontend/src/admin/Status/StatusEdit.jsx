@@ -31,10 +31,10 @@ function ServicesEdit() {
 
       setTimeout(() => {
         navigate("/admin/status");
-      }, 1000);
+      }, 500);
     } catch (error) {
       console.error("error", error);
-      toast.error("Failed to update status");
+      toast.error(error.response?.data?.message || "Failed to update status");
     }
   };
 
@@ -114,7 +114,7 @@ function ServicesEdit() {
           <div className="col-12">
             <div className="card shadow border-0">
               <div className="card-header profile-header">
-                Edit Status: {service.status_name}
+                Edit Lead Status: {service.status_name}
               </div>
 
               <div className="card-body">
@@ -133,6 +133,7 @@ function ServicesEdit() {
                         name="status_name"
                         value={status_name}
                         onChange={onInputChange}
+                        disabled={status_name === "Follow-up Pending"}
                         required
                       />
                     </div>
@@ -149,6 +150,7 @@ function ServicesEdit() {
                         name="status"
                         value={status}
                         onChange={onInputChange}
+                        disabled={status_name === "Follow-up Pending"}
                         required
                       >
                         <option value="" hidden>

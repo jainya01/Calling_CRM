@@ -76,17 +76,13 @@ function Customers() {
         const keyword = search.toLowerCase();
         const name = item.name ? item.name.toLowerCase() : "";
         const phone = item.phone ? item.phone.toString() : "";
-
         const matchesSearch = name.includes(keyword) || phone.includes(keyword);
-
         const matchesStatus =
           selectedStatus === ""
             ? item.status && item.status.trim() !== "" && item.status !== "null"
             : item.status === selectedStatus;
-
         const matchesService =
           selectedService === "" ? true : item.service === selectedService;
-
         return matchesSearch && matchesStatus && matchesService;
       });
   }, [customers, search, selectedStatus, selectedService]);
@@ -114,9 +110,7 @@ function Customers() {
       await axios.delete(`${API_URL}/customersdelete/${id}`, {
         headers: authHeader(),
       });
-
       setCustomers((prev) => prev.filter((item) => item.id !== id));
-
       toast.success("Customer deleted successfully");
     } catch (error) {
       console.error(error);

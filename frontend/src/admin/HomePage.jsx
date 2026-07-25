@@ -33,11 +33,18 @@ function HomePage() {
   const [customers, setCustomers] = useState([]);
   const [searchDistrict, setSearchDistrict] = useState("");
   const [searchState, setSearchState] = useState("");
+  const [india, setIndia] = useState([]);
+  const [filteredDistricts, setFilteredDistricts] = useState([]);
+  const [filteredStates, setFilteredStates] = useState([]);
+  const [showDistrictDropdown, setShowDistrictDropdown] = useState(false);
+  const [showStateDropdown, setShowStateDropdown] = useState(false);
+  const [selectedDistrict, setSelectedDistrict] = useState("");
+  const [selectedState, setSelectedState] = useState("");
 
   useEffect(() => {
     const allData = async () => {
       try {
-        const [serviceRes, reportRes, callerRes, customerRes] =
+        const [serviceRes, reportRes, callerRes, customerRes, indiaRes] =
           await Promise.allSettled([
             axios.get(`${API_URL}/allstatusdata`, {
               headers: authHeader(),
@@ -52,6 +59,10 @@ function HomePage() {
             }),
 
             axios.get(`${API_URL}/allcustomers`, {
+              headers: authHeader(),
+            }),
+
+            axios.get(`${API_URL}/allindiadata`, {
               headers: authHeader(),
             }),
           ]);
@@ -70,6 +81,10 @@ function HomePage() {
 
         if (customerRes.status === "fulfilled") {
           setCustomers(customerRes.value.data.result || []);
+        }
+
+        if (indiaRes.status === "fulfilled") {
+          setIndia(indiaRes.value.data.result || []);
         }
       } catch (error) {
         console.error(error);
@@ -220,6 +235,7 @@ function HomePage() {
       }
 
       const key = `${state}-${district}`;
+
       if (!locationMap[key]) {
         locationMap[key] = {
           state: item.state,
@@ -233,18 +249,19 @@ function HomePage() {
 
     return Object.values(locationMap)
       .filter((item) => {
-        const districtMatch = item.district
-          .toLowerCase()
-          .includes(searchDistrict.toLowerCase());
+        const districtMatch =
+          !selectedDistrict ||
+          item.district.toLowerCase() === selectedDistrict.toLowerCase();
 
-        const stateMatch = item.state
-          .toLowerCase()
-          .includes(searchState.toLowerCase());
+        const stateMatch =
+          !selectedState ||
+          item.state.toLowerCase() === selectedState.toLowerCase();
+
         return districtMatch && stateMatch;
       })
       .sort((a, b) => b.total - a.total)
       .slice(0, 10);
-  }, [customers, searchDistrict, searchState]);
+  }, [customers, selectedDistrict, selectedState]);
 
   return (
     <>
@@ -549,24 +566,120 @@ function HomePage() {
                       </div>
                     </div>
 
-                    <div className="d-flex flex-row gap-2">
-                      <input
-                        type="search"
-                        placeholder="Search by district"
-                        className="form-control sector-wise"
-                        value={searchDistrict}
-                        onChange={(e) =>
-                          setSearchDistrict(e.target.value.trim())
-                        }
-                      />
+                    <div className="row g-2">
+                      <div className="col-12 col-md-6 position-relative">
+                        <input
+                          type="search"
+                          className="form-control custom-input"
+                          placeholder="Search District"
+                          value={searchDistrict}
+                          autoComplete="off"
+                          onChange={(e) => {
+                            const value = e.target.value.trim();
+                            setSearchDistrict(value);
+                            setSelectedDistrict("");
+                            setSelectedState("");
+                            setSearchState("");
 
-                      <input
-                        type="search"
-                        placeholder="Search by state"
-                        className="form-control sector-wise"
-                        value={searchState}
-                        onChange={(e) => setSearchState(e.target.value.trim())}
-                      />
+                            if (!value.trim()) {
+                              setFilteredDistricts([]);
+                              setShowDistrictDropdown(false);
+                              return;
+                            }
+
+                            const filtered = india.filter((item) =>
+                              item.district_name
+                                ?.toLowerCase()
+                                .includes(value.toLowerCase()),
+                            );
+
+                            setFilteredDistricts(filtered);
+                            setShowDistrictDropdown(filtered.length > 0);
+                          }}
+                        />
+
+                        {showDistrictDropdown && (
+                          <div className="position-absolute bg-white border rounded shadow filtered-districts w-100">
+                            {filteredDistricts.map((item) => (
+                              <div
+                                key={item.district_id}
+                                className="p-2 border-bottom"
+                                style={{ cursor: "pointer" }}
+                                onClick={() => {
+                                  setSearchDistrict(item.district_name);
+                                  setSearchState(item.state_name);
+                                  setSelectedDistrict(item.district_name);
+                                  setSelectedState(item.state_name);
+                                  setFilteredDistricts([]);
+                                  setShowDistrictDropdown(false);
+                                }}
+                              >
+                                <div className="fw-semibold">
+                                  {item.district_name}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="col-12 col-md-6 position-relative">
+                        <input
+                          type="search"
+                          className="form-control custom-input"
+                          placeholder="Search State"
+                          value={searchState}
+                          autoComplete="off"
+                          onChange={(e) => {
+                            const value = e.target.value.trim();
+                            setSearchState(value);
+                            setSelectedState("");
+                            if (!value.trim()) {
+                              setSelectedState("");
+                              setFilteredStates([]);
+                              setShowStateDropdown(false);
+                              return;
+                            }
+
+                            const uniqueStates = [
+                              ...new Map(
+                                india
+                                  .filter((item) =>
+                                    item.state_name
+                                      ?.toLowerCase()
+                                      .includes(value.toLowerCase()),
+                                  )
+                                  .map((item) => [item.state_name, item]),
+                              ).values(),
+                            ];
+
+                            setFilteredStates(uniqueStates);
+                            setShowStateDropdown(uniqueStates.length > 0);
+                          }}
+                        />
+
+                        {showStateDropdown && filteredStates.length > 0 && (
+                          <div className="position-absolute bg-white border rounded shadow filtered-districts w-100">
+                            {filteredStates.map((item) => (
+                              <div
+                                key={item.state_id}
+                                className="p-2 border-bottom"
+                                style={{ cursor: "pointer" }}
+                                onClick={() => {
+                                  setSearchState(item.state_name);
+                                  setSelectedState(item.state_name);
+                                  setFilteredStates([]);
+                                  setShowStateDropdown(false);
+                                }}
+                              >
+                                <div className="fw-semibold">
+                                  {item.state_name}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
 

@@ -113,7 +113,7 @@ function ServicesCreate() {
               <div className="col-12">
                 <div className="card shadow border-0">
                   <div className="card-header profile-header">
-                    Create New Status
+                    Create New Lead Status
                   </div>
 
                   <div className="card-body">

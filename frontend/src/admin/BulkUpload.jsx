@@ -132,9 +132,7 @@ function BulkUpload() {
                     Drop your Excel file here
                   </h6>
 
-                  <p className="text-secondary-safe mb-2">
-                    .xlsx, .csv up to 10MB
-                  </p>
+                  <p className="mb-2">.xlsx, .csv up to 10MB</p>
 
                   {file && (
                     <div className="file-selected mb-2">
@@ -181,10 +179,9 @@ function BulkUpload() {
               <div className="ms-0">
                 <div className="fw-semibold mb-1">Required columns</div>
 
-                <small className="text-secondary-safe fw-medium">
-                  name, phone, source (Hajj / Umrah / Ticket / Medical), source.
-                  Phone numbers are checked for duplicates across your entire
-                  file.
+                <small className="fw-medium">
+                  name, phone, source (Hajj / Umrah / Ticket / Medical). Phone
+                  numbers are checked for duplicates across your entire file.
                 </small>
               </div>
             </div>
