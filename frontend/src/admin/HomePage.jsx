@@ -235,7 +235,6 @@ function HomePage() {
       }
 
       const key = `${state}-${district}`;
-
       if (!locationMap[key]) {
         locationMap[key] = {
           state: item.state,
@@ -243,7 +242,6 @@ function HomePage() {
           total: 0,
         };
       }
-
       locationMap[key].total++;
     });
 
@@ -256,7 +254,6 @@ function HomePage() {
         const stateMatch =
           !selectedState ||
           item.state.toLowerCase() === selectedState.toLowerCase();
-
         return districtMatch && stateMatch;
       })
       .sort((a, b) => b.total - a.total)
@@ -575,7 +572,7 @@ function HomePage() {
                           value={searchDistrict}
                           autoComplete="off"
                           onChange={(e) => {
-                            const value = e.target.value.trim();
+                            const value = e.target.value;
                             setSearchDistrict(value);
                             setSelectedDistrict("");
                             setSelectedState("");
@@ -631,11 +628,12 @@ function HomePage() {
                           value={searchState}
                           autoComplete="off"
                           onChange={(e) => {
-                            const value = e.target.value.trim();
+                            const value = e.target.value;
                             setSearchState(value);
                             setSelectedState("");
                             if (!value.trim()) {
                               setSelectedState("");
+                              setSelectedDistrict("");
                               setFilteredStates([]);
                               setShowStateDropdown(false);
                               return;
