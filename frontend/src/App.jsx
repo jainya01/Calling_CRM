@@ -40,7 +40,7 @@ const FollowUps = lazy(() => import("./caller/FollowUps"));
 
 function App() {
   return (
-    <BrowserRouter basename="/test">
+    <BrowserRouter>
       <Suspense>
         <Routes>
           <Route path="/" element={<Login />} />

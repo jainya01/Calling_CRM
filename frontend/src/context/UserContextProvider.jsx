@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import UserContext from "./UserContext";
-import { authHeader } from "../utils/authHeader";
 
 export const UserProvider = ({ children }) => {
   const API_URL = import.meta.env.VITE_API_URL;
@@ -29,16 +28,18 @@ export const UserProvider = ({ children }) => {
 
   const fetchFollowups = useCallback(async () => {
     try {
-      const res = await axios.get(`${API_URL}/allcustomers`, {
-        headers: authHeader(),
-      });
+      const token =
+        localStorage.getItem("adminToken") ||
+        localStorage.getItem("callerToken");
 
+      const res = await axios.get(`${API_URL}/allcustomers`);
       const user = {
         id: Number(localStorage.getItem("id")),
         role: localStorage.getItem("role"),
       };
 
       let customers = res.data.result || [];
+
       if (user.role === "caller") {
         customers = customers.filter(
           (item) => Number(item.caller_id) === user.id,
@@ -56,13 +57,15 @@ export const UserProvider = ({ children }) => {
         }
 
         const time24 = convertTo24Hour(item.schedule_time);
-        if (!time24) return false;
+        if (!time24) {
+          return false;
+        }
+
         const scheduleDateTime = new Date(
           `${item.schedule_date.split("T")[0]}T${time24}`,
         );
 
         if (isNaN(scheduleDateTime.getTime())) {
-          console.log("Invalid Date:", item);
           return false;
         }
 
@@ -72,16 +75,21 @@ export const UserProvider = ({ children }) => {
       setFollowupCustomers(dueCustomers);
       setFollowupCount(dueCustomers.length);
     } catch (error) {
+      if (error.response?.status === 401) {
+        localStorage.removeItem("adminToken");
+        localStorage.removeItem("callerToken");
+        localStorage.removeItem("role");
+        localStorage.removeItem("id");
+        return;
+      }
+
       console.error("Followup fetch error:", error);
     }
   }, [API_URL]);
 
   useEffect(() => {
     fetchFollowups();
-    const interval = setInterval(() => {
-      fetchFollowups();
-    }, 1000);
-
+    const interval = setInterval(fetchFollowups, 30000);
     return () => clearInterval(interval);
   }, [fetchFollowups]);
 
