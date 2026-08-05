@@ -1832,4 +1832,217 @@ router.post(
   }),
 );
 
+// calling API
+
+router.post(
+  "/callingintegrationcreate",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const {
+      provider_name,
+      sip_server,
+      sip_port,
+      sip_username,
+      sip_password,
+      api_url,
+      api_key,
+      api_secret,
+      callers_id,
+      status,
+      notes,
+    } = req.body;
+
+    if (
+      !provider_name ||
+      !sip_server ||
+      !sip_port ||
+      !sip_username ||
+      !sip_password ||
+      !callers_id
+    ) {
+      const error = new Error("Please provide all required fields.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const SQL = `
+      INSERT INTO sip_providers (
+        provider_name,
+        sip_server,
+        sip_port,
+        sip_username,
+        sip_password,
+        api_url,
+        api_key,
+        api_secret,
+        callers_id,
+        status,
+        notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+    const [result] = await pool.execute(SQL, [
+      provider_name,
+      sip_server,
+      sip_port,
+      sip_username,
+      sip_password,
+      api_url || null,
+      api_key || null,
+      api_secret || null,
+      callers_id,
+      status || "Active",
+      notes || null,
+    ]);
+
+    await redisClient.del(`crm1:callingintegration:all`);
+
+    res.status(201).json({
+      success: true,
+      message: "SIP Provider created successfully.",
+      id: result.insertId,
+    });
+  }),
+);
+
+router.put(
+  "/callingintegrationupdate/:id",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const {
+      provider_name,
+      sip_server,
+      sip_port,
+      sip_username,
+      sip_password,
+      api_url,
+      api_key,
+      api_secret,
+      callers_id,
+      status,
+      notes,
+    } = req.body;
+    if (
+      !provider_name ||
+      !sip_server ||
+      !sip_port ||
+      !sip_username ||
+      !callers_id ||
+      !status
+    ) {
+      const error = new Error("Please provide all required fields.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const sql = `
+      UPDATE sip_providers
+      SET
+        provider_name = ?,
+        sip_server = ?,
+        sip_port = ?,
+        sip_username = ?,
+        sip_password = COALESCE(NULLIF(?, ''), sip_password),
+        api_url = ?,
+        api_key = ?,
+        api_secret = ?,
+        callers_id = ?,
+        status = ?,
+        notes = ?
+      WHERE id = ?
+    `;
+
+    const values = [
+      provider_name,
+      sip_server,
+      sip_port,
+      sip_username,
+      sip_password || "",
+      api_url || null,
+      api_key || null,
+      api_secret || null,
+      callers_id,
+      status,
+      notes || null,
+      id,
+    ];
+
+    const [result] = await pool.execute(sql, values);
+    if (result.affectedRows === 0) {
+      const error = new Error("SIP Provider not found.");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    await redisClient.del(`crm1:callingintegration:all`);
+    await redisClient.del(`crm1:somecalling:${id}`);
+    res.status(200).json({
+      success: true,
+      message: "SIP Provider updated successfully.",
+    });
+  }),
+);
+
+router.get(
+  "/callingintegrationget",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const cacheKey = `crm1:callingintegration:all`;
+    const cache = await redisClient.get(cacheKey);
+    if (cache) {
+      return res.status(200).json(JSON.parse(cache));
+    }
+
+    const SQL = `SELECT id, provider_name, sip_server, sip_port, sip_username, api_url, api_key, api_secret, callers_id, status, notes, created_at FROM sip_providers ORDER BY id DESC`;
+    const [result] = await pool.execute(SQL);
+    if (result.length === 0) {
+      const error = new Error("Calling Integration not found");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const response = {
+      success: true,
+      message: "data fetched successfully",
+      count: result.length,
+      result: result,
+    };
+
+    await redisClient.setEx(cacheKey, 180, JSON.stringify(response));
+    return res.status(200).json(response);
+  }),
+);
+
+router.get(
+  "/somecallingapis/:id",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const cacheKey = `crm1:somecalling:${id}`;
+    const cache = await redisClient.get(cacheKey);
+    if (cache) {
+      return res.status(200).json(JSON.parse(cache));
+    }
+
+    const SQL =
+      "SELECT id, provider_name, sip_server, sip_port, sip_username, api_url, api_key, api_secret, callers_id, status, notes, created_at FROM sip_providers WHERE id = ?";
+    const [result] = await pool.execute(SQL, [id]);
+
+    if (result.length <= 0) {
+      const error = new Error("data loaded failed");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const response = {
+      success: true,
+      message: "data fetched successfully",
+      result: result[0],
+    };
+
+    await redisClient.setEx(cacheKey, 3600, JSON.stringify(response));
+    return res.status(200).json(response);
+  }),
+);
+
 export default router;

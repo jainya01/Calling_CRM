@@ -342,7 +342,7 @@ function Settings() {
                   <div className="d-flex gap-2 justify-content-end">
                     <button
                       type="button"
-                      className="btn btn-sm border text-dark"
+                      className="btn btn-sm border rounded-3 text-dark"
                       onClick={handleCancelled}
                     >
                       Cancel
@@ -350,7 +350,7 @@ function Settings() {
 
                     <button
                       type="submit"
-                      className="btn btn-sm btn-outline-success px-2"
+                      className="btn btn-sm btn-outline-success rounded-3 px-2"
                     >
                       Add
                     </button>
@@ -433,14 +433,14 @@ function Settings() {
                   <div className="d-flex gap-2 mt-3 justify-content-start">
                     <button
                       type="submit"
-                      className="btn btn-sm btn-outline-success px-2"
+                      className="btn btn-sm btn-outline-success rounded-3 px-2"
                     >
                       Update
                     </button>
 
                     <button
                       type="button"
-                      className="btn btn-sm border text-dark"
+                      className="btn btn-sm border rounded-3 text-dark"
                       onClick={handleCancelled1}
                     >
                       Cancel

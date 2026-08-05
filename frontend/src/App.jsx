@@ -12,27 +12,31 @@ const UserProtected = lazy(() => import("./components/UserProtected"));
 import User from "./User";
 
 import HomePage from "./admin/HomePage";
-
 const Customers = lazy(() => import("./admin/Customers/Customers"));
 const CustomersCreate = lazy(() => import("./admin/Customers/CustomersCreate"));
 const CustomersEdit = lazy(() => import("./admin/Customers/CustomersEdit"));
-
 const CallerExecutive = lazy(() => import("./admin/Callers/CallerExecutive"));
 const CallersCreate = lazy(() => import("./admin/Callers/CallersCreate"));
 const CallersEdit = lazy(() => import("./admin/Callers/CallersEdit"));
 const CallerView = lazy(() => import("./admin/Callers/CallerView"));
-
 const Reports = lazy(() => import("./admin/Reports"));
-
 const Status = lazy(() => import("./admin/Status/Status"));
 const StatusCreate = lazy(() => import("./admin/Status/StatusCreate"));
 const StatusEdit = lazy(() => import("./admin/Status/StatusEdit"));
-
 const Services = lazy(() => import("./admin/Services/Services"));
 const ServicesCreate = lazy(() => import("./admin/Services/ServicesCreate"));
 const ServicesEdit = lazy(() => import("./admin/Services/ServicesEdit"));
-
 const BulkUpload = lazy(() => import("./admin/BulkUpload"));
+const CallingIntegration = lazy(
+  () => import("./admin/callingintegration/CallingIntegration"),
+);
+const CallingIntegrationCreate = lazy(
+  () => import("./admin/callingintegration/CallingIntegrationCreate"),
+);
+const CallingIntegrationEdit = lazy(
+  () => import("./admin/callingintegration/CallingIntegrationEdit"),
+);
+
 const Settings = lazy(() => import("./admin/Settings"));
 
 import CallerLeads from "./caller/CallerLeads";
@@ -71,6 +75,15 @@ function App() {
               <Route path="status/edit/:id" element={<StatusEdit />} />
 
               <Route path="bulk-upload" element={<BulkUpload />} />
+              <Route path="calling-settings" element={<CallingIntegration />} />
+              <Route
+                path="calling-settings/create"
+                element={<CallingIntegrationCreate />}
+              />
+              <Route
+                path="calling-settings/edit/:id"
+                element={<CallingIntegrationEdit />}
+              />
               <Route path="settings" element={<Settings />} />
             </Route>
           </Route>
