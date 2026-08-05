@@ -1895,7 +1895,6 @@ router.post(
     ]);
 
     await redisClient.del(`crm1:callingintegration:all`);
-
     res.status(201).json({
       success: true,
       message: "SIP Provider created successfully.",
