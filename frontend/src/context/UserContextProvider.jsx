@@ -28,10 +28,6 @@ export const UserProvider = ({ children }) => {
 
   const fetchFollowups = useCallback(async () => {
     try {
-      const token =
-        localStorage.getItem("adminToken") ||
-        localStorage.getItem("callerToken");
-
       const res = await axios.get(`${API_URL}/allcustomers`);
       const user = {
         id: Number(localStorage.getItem("id")),
@@ -39,7 +35,6 @@ export const UserProvider = ({ children }) => {
       };
 
       let customers = res.data.result || [];
-
       if (user.role === "caller") {
         customers = customers.filter(
           (item) => Number(item.caller_id) === user.id,
@@ -82,7 +77,6 @@ export const UserProvider = ({ children }) => {
         localStorage.removeItem("id");
         return;
       }
-
       console.error("Followup fetch error:", error);
     }
   }, [API_URL]);
