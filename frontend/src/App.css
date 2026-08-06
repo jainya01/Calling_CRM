@@ -1476,3 +1476,167 @@ label {
   text-align: center;
   font-size: 15px;
 }
+
+/* 11111111111111111111111 */
+
+.call-container {
+  width: 380px;
+  height: 650px;
+  max-width: 90%;
+  max-height: 90vh;
+  background: #202124;
+  color: #fff;
+  border-radius: 25px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 70px;
+  position: relative;
+  z-index: 9;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+.call-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.9);
+  z-index: 9998;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.caller-avatar {
+  width: 55px;
+  height: 55px;
+  background: #1e40af;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.caller-avatar svg {
+  font-size: 42px;
+  color: #202124;
+}
+
+.call-container h2 {
+  font-size: 32px;
+  font-weight: 400;
+  margin: 0;
+}
+
+.caller-name {
+  color: #bdbdbd;
+  font-size: 16px;
+  margin-top: 10px;
+}
+
+.timer {
+  color: #ffffff;
+  font-size: 18px;
+  margin-top: 5px;
+}
+
+.call-actions {
+  position: absolute;
+  bottom: 130px;
+  display: flex;
+  gap: 30px;
+}
+
+.action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #dddddd;
+  font-size: 13px;
+}
+
+.action button {
+  width: 55px;
+  height: 55px;
+  border-radius: 50%;
+  border: none;
+  background: #303134;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.action button:hover {
+  background: #3c4043;
+}
+
+.end-call {
+  position: absolute;
+  bottom: 40px;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: none;
+  background: #ff6b6b;
+  color: #111;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(135deg);
+}
+
+.end-call:hover {
+  background: #ff4d4d;
+}
+
+.call-status {
+  font-size: 20px;
+}
+
+.call-status-text {
+  color: white;
+  font-size: 26px;
+  font-weight: 500;
+}
+
+.call-ended-text {
+  color: #ff4d4d;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .call-container h2 {
+    font-size: 26px;
+  }
+
+  .call-container {
+    width: 95%;
+    height: 90vh;
+    border-radius: 20px;
+  }
+
+  .call-actions {
+    margin-top: 120px;
+    gap: 15px;
+  }
+
+  .action button {
+    width: 50px;
+    height: 50px;
+    font-size: 18px;
+  }
+}
+
+@media (min-width: 601px) and (max-width: 992px) {
+  .call-actions {
+    margin-top: 140px;
+  }
+}

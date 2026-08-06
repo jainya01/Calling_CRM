@@ -9,6 +9,8 @@ import {
   faPhoneSlash,
   faPhoneVolume,
   faXmark,
+  faMicrophoneSlash,
+  faVolumeHigh,
 } from "@fortawesome/free-solid-svg-icons";
 import axios from "axios";
 import { ToastContainer, toast } from "react-toastify";
@@ -35,6 +37,7 @@ function FollowUps() {
   const [filteredDistricts, setFilteredDistricts] = useState([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [showPassword] = useState(false);
+  const [call, setCall] = useState([]);
 
   const maskPhoneNumber = (phone) => {
     if (!phone) return "";
@@ -50,28 +53,34 @@ function FollowUps() {
           role: localStorage.getItem("role"),
         };
 
-        const [statusRes, serviceRes, customerRes, callerRes, indiaRes] =
-          await Promise.allSettled([
-            axios.get(`${API_URL}/allstatusdata`, {
-              headers: authHeader(),
-            }),
+        const [
+          statusRes,
+          serviceRes,
+          customerRes,
+          callerRes,
+          indiaRes,
+          leadCallRes,
+        ] = await Promise.allSettled([
+          axios.get(`${API_URL}/allstatusdata`, {
+            headers: authHeader(),
+          }),
 
-            axios.get(`${API_URL}/allservicesdata`, {
-              headers: authHeader(),
-            }),
+          axios.get(`${API_URL}/allservicesdata`, {
+            headers: authHeader(),
+          }),
 
-            axios.get(`${API_URL}/allcustomers`, {
-              headers: authHeader(),
-            }),
+          axios.get(`${API_URL}/allcustomers`, {
+            headers: authHeader(),
+          }),
 
-            axios.get(`${API_URL}/allcallers`, {
-              headers: authHeader(),
-            }),
+          axios.get(`${API_URL}/allcallers`, {
+            headers: authHeader(),
+          }),
 
-            axios.get(`${API_URL}/allindiadata`, {
-              headers: authHeader(),
-            }),
-          ]);
+          axios.get(`${API_URL}/allindiadata`, {
+            headers: authHeader(),
+          }),
+        ]);
 
         if (statusRes.status === "fulfilled") {
           setStatuses(statusRes.value.data.result || "");
@@ -97,8 +106,12 @@ function FollowUps() {
         if (indiaRes.status === "fulfilled") {
           setIndia(indiaRes.value.data.result || "");
         }
+
+        if (leadCallRes.status === "fulfilled") {
+          setCall(leadCallRes.value.data.result || "");
+        }
       } catch (error) {
-        console.error(error);
+        console.error("error", error);
       }
     };
 
@@ -389,6 +402,144 @@ function FollowUps() {
     }
   }, [selectedUser]);
 
+  // const handleCallNow = async () => {
+  //   try {
+  //     const res = await axios.post(
+  //       `${API_URL}/call-now`,
+  //       {
+  //         customerNumber: selectedUser.phone,
+  //         callerId: localStorage.getItem("id"),
+  //       },
+  //       { headers: authHeader() },
+  //     );
+  //     toast.success(res.data.message);
+  //   } catch (error) {
+  //     console.error("error", error);
+  //     toast.error(error.response?.data?.message || "Call failed");
+  //   }
+  // };
+
+  const [showCallScreen, setShowCallScreen] = useState(false);
+  const [callStatus, setCallStatus] = useState("Calling...");
+  const [seconds, setSeconds] = useState(0);
+
+  const handleCallNow = () => {
+    setShowCallScreen(true);
+    setCallStatus("Calling...");
+    setSeconds(0);
+    setCallState({
+      isMuted: false,
+      isSpeakerOn: false,
+      callEnded: false,
+    });
+
+    setTimeout(() => {
+      setCallStatus("Ringing...");
+    }, 2000);
+
+    setTimeout(() => {
+      setCallStatus("Connected");
+    }, 5000);
+  };
+
+  // const handleCallNow = async () => {
+  //   try {
+  //     const res = await axios.post(
+  //       `${API_URL}/call-now`,
+  //       {
+  //         customerNumber: selectedUser.phone,
+  //         callerId: localStorage.getItem("id"),
+  //       },
+  //       {
+  //         headers: authHeader(),
+  //       },
+  //     );
+
+  //     if (res.status === 200) {
+  //       setShowCallScreen(true);
+  //       setCallStatus("Calling...");
+  //       setSeconds(0);
+  //       setCallState({
+  //         isMuted: false,
+  //         isSpeakerOn: false,
+  //         callEnded: false,
+  //       });
+
+  //       setTimeout(() => {
+  //         setCallStatus("Ringing...");
+  //       }, 2000);
+  //       setTimeout(() => {
+  //         setCallStatus("Connected");
+  //       }, 5000);
+  //       toast.success(res.data.message || "Call started");
+  //     }
+  //   } catch (error) {
+  //     console.error("Call Error:", error);
+  //     toast.error(error.response?.data?.message || "Call failed");
+  //     setShowCallScreen(false);
+  //     setCallState({
+  //       isMuted: false,
+  //       isSpeakerOn: false,
+  //       callEnded: false,
+  //     });
+  //   }
+  // };
+
+  useEffect(() => {
+    let timer;
+    if (callStatus === "Connected") {
+      timer = setInterval(() => {
+        setSeconds((prev) => prev + 1);
+      }, 1000);
+    }
+
+    return () => clearInterval(timer);
+  }, [callStatus]);
+
+  const formatTime = () => {
+    let min = Math.floor(seconds / 60);
+    let sec = seconds % 60;
+    return `${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+  };
+
+  const endCall = () => {
+    setCallState((prev) => ({
+      ...prev,
+      callEnded: true,
+    }));
+
+    setCallStatus("Call ended");
+    setTimeout(() => {
+      setShowCallScreen(false);
+      setCallState({
+        isMuted: false,
+        isSpeakerOn: false,
+        callEnded: false,
+      });
+      setSeconds(0);
+    }, 3000);
+  };
+
+  const [callState, setCallState] = useState({
+    isMuted: false,
+    isSpeakerOn: false,
+    callEnded: false,
+  });
+
+  const handleMute = () => {
+    setCallState((prev) => ({
+      ...prev,
+      isMuted: !prev.isMuted,
+    }));
+  };
+
+  const handleSpeaker = () => {
+    setCallState((prev) => ({
+      ...prev,
+      isSpeakerOn: !prev.isSpeakerOn,
+    }));
+  };
+
   return (
     <>
       <title>Follow Ups | Signal CRM</title>
@@ -558,7 +709,11 @@ function FollowUps() {
                         </div>
 
                         {hasUserData && (
-                          <button className="call-now-btn">
+                          <button
+                            type="button"
+                            className="call-now-btn"
+                            onClick={handleCallNow}
+                          >
                             <FontAwesomeIcon icon={faPhone} className="me-2" />
                             Call now
                           </button>
@@ -618,6 +773,98 @@ function FollowUps() {
                               </span>
 
                               <span className="ms-0">Unanswered</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {showCallScreen && (
+                        <div className="call-overlay">
+                          <div className="call-container">
+                            <div className="caller-avatar">
+                              {selectedUser?.name
+                                ?.split(" ")
+                                .map((word) => word[0])
+                                .join("")
+                                .toUpperCase() || "NA"}
+                            </div>
+
+                            <div
+                              className={
+                                callState.callEnded
+                                  ? "call-ended-text caller-name"
+                                  : "call-status-text caller-name"
+                              }
+                            >
+                              <div className="call-status">
+                                {callState.callEnded
+                                  ? "Call ended..."
+                                  : callStatus}
+                              </div>
+                            </div>
+
+                            <p className="caller-name mb-2">
+                              {selectedUser?.name || "Customer"}
+                            </p>
+
+                            <p className="caller-number mb-2">
+                              {selectedUser?.phone
+                                ? maskPhoneNumber(selectedUser.phone)
+                                : "XXXXXXXXXX"}
+                            </p>
+
+                            <div className="timer">
+                              {callState.callEnded
+                                ? "00:00"
+                                : callStatus === "Connected"
+                                  ? formatTime()
+                                  : "00:00"}
+                            </div>
+
+                            <div className="call-actions">
+                              <div className="action">
+                                <button
+                                  type="button"
+                                  className={
+                                    callState.isMuted ? "active-call-btn" : ""
+                                  }
+                                  onClick={handleMute}
+                                >
+                                  <FontAwesomeIcon icon={faMicrophoneSlash} />
+                                </button>
+
+                                <span>
+                                  {callState.isMuted ? "Unmute" : "Mute"}
+                                </span>
+                              </div>
+
+                              <div className="action">
+                                <button
+                                  type="button"
+                                  className={
+                                    callState.isSpeakerOn
+                                      ? "active-call-btn"
+                                      : ""
+                                  }
+                                  onClick={handleSpeaker}
+                                >
+                                  <FontAwesomeIcon icon={faVolumeHigh} />
+                                </button>
+
+                                <span>
+                                  {callState.isSpeakerOn
+                                    ? "Speaker On"
+                                    : "Speaker"}
+                                </span>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              className="end-call"
+                              onClick={endCall}
+                            >
+                              <FontAwesomeIcon icon={faPhone} />
                             </button>
                           </div>
                         </div>

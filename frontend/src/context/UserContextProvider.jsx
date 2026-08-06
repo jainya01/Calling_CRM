@@ -63,7 +63,6 @@ export const UserProvider = ({ children }) => {
         if (isNaN(scheduleDateTime.getTime())) {
           return false;
         }
-
         return scheduleDateTime <= now && Number(item.call_count) < 5;
       });
 

@@ -1,9 +1,10 @@
-import express from "express";
 import dotenv from "dotenv";
+import express from "express";
 import fs from "fs";
 import multer from "multer";
 import path from "path";
 import jwt from "jsonwebtoken";
+import axios from "axios";
 import ExcelJS from "exceljs";
 import csvParser from "csv-parser";
 import bcrypt from "bcrypt";
@@ -34,7 +35,6 @@ router.post(
   "/adminlogin",
   asyncHandler(async (req, res) => {
     const { email, password } = req.body;
-
     if (!email || !password) {
       const error = new Error("Email and password are required");
       error.statusCode = 400;
@@ -53,7 +53,6 @@ router.post(
     }
 
     const admin = rows[0];
-
     const isMatch = await bcrypt.compare(password, admin.password);
 
     if (!isMatch) {
@@ -2043,5 +2042,104 @@ router.get(
     return res.status(200).json(response);
   }),
 );
+
+// calling gone API
+
+router.post(
+  "/call-now",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    try {
+      const { customerNumber, callerId } = req.body;
+      if (!customerNumber || !callerId) {
+        return res.status(400).json({
+          success: false,
+          message: "Customer number and caller id required",
+        });
+      }
+
+      const [providerResult] = await db.query(
+        `SELECT *FROM sip_providers WHERE status = 'Active' LIMIT 1`,
+      );
+
+      if (!providerResult.length) {
+        return res.status(404).json({
+          success: false,
+          message: "Active SIP provider not found",
+        });
+      }
+
+      const allowedCallerIds = provider.callers_id
+        ? provider.callers_id.split(",").map((id) => id.trim())
+        : [];
+
+      if (!allowedCallerIds.includes(String(callerId))) {
+        return res.status(403).json({
+          success: false,
+          message: "Caller ID not allowed for this SIP provider",
+        });
+      }
+
+      const sipConfig = {
+        providerName: provider.provider_name,
+        sipServer: provider.sip_server,
+        sipPort: provider.sip_port,
+        sipUsername: provider.sip_username,
+        callerId: callerId,
+        customerNumber: customerNumber,
+      };
+
+      return res.status(200).json({
+        success: true,
+        message: "Call initiated successfully",
+        data: {
+          provider: provider.provider_name,
+          customerNumber: customerNumber,
+          callerId: callerId,
+        },
+      });
+    } catch (error) {
+      console.error("Call API Error:", error);
+      return res.status(500).json({
+        success: false,
+        message: "Internal server error",
+        error: error.message,
+      });
+    }
+  }),
+);
+
+// router.post("/call-now", authenticate, asyncHandler(async (req, res) => {
+//   try {
+//     const { customerNumber, callerId } = req.body;
+//     const response = await axios.post(
+//       process.env.VOIP_API_URL,
+//       {
+//         customer_number: customerNumber,
+//         caller_id: callerId,
+//       },
+//       {
+//         headers: {
+//           Authorization: `Bearer ${process.env.VOIP_API_KEY}`,
+//           "x-api-secret": process.env.VOIP_API_SECRET,
+//           "Content-Type": "application/json",
+//         },
+//       }
+//     );
+
+//     return res.status(200).json({
+//       success: true,
+//       message: "Call initiated successfully",
+//       result: response.data,
+//     });
+//   } catch (error) {
+//     console.error(error.response?.data || error.message);
+//     return res.status(500).json({
+//       success: false,
+//       message: "Unable to initiate call",
+//       error: error.response?.data || error.message,
+//     });
+//   }
+// }));
 
 export default router;
