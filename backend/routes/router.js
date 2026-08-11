@@ -4,7 +4,6 @@ import fs from "fs";
 import multer from "multer";
 import path from "path";
 import jwt from "jsonwebtoken";
-import axios from "axios";
 import ExcelJS from "exceljs";
 import csvParser from "csv-parser";
 import bcrypt from "bcrypt";
@@ -14,6 +13,7 @@ import asyncHandler from "../config/asyncHandler.js";
 import autoAssignLeads from "../services/autoAssignLeads.js";
 import assignCustomerLeads from "../controllers/customerController.js";
 import redisClient from "../config/redisClient.js";
+import ami from "../config/asterisk.js";
 
 dotenv.config();
 const router = express.Router();
@@ -2049,18 +2049,24 @@ router.post(
   "/call-now",
   authenticate,
   asyncHandler(async (req, res) => {
+    console.log("CALL NOW API HIT", new Date().toISOString());
     try {
       const { customerNumber, callerId } = req.body;
+
       if (!customerNumber || !callerId) {
         return res.status(400).json({
           success: false,
-          message: "Customer number and caller id required",
+          message: "Customer number and caller ID are required",
         });
       }
 
-      const [providerResult] = await db.query(
-        `SELECT *FROM sip_providers WHERE status = 'Active' LIMIT 1`,
-      );
+      const [providerResult] = await pool.query(`
+        SELECT *
+        FROM sip_providers
+        WHERE status = 'Active'
+        ORDER BY id DESC
+        LIMIT 1
+      `);
 
       if (!providerResult.length) {
         return res.status(404).json({
@@ -2069,37 +2075,147 @@ router.post(
         });
       }
 
+      const provider = providerResult[0];
+      console.log("=================================");
+      console.log("SIP PROVIDER");
+      console.log("=================================");
+      console.log("Provider:", provider.provider_name);
+      console.log("SIP Username:", provider.sip_username);
+      console.log("SIP Server:", provider.sip_server);
+      console.log("SIP Port:", provider.sip_port);
+      console.log("=================================");
+
       const allowedCallerIds = provider.callers_id
-        ? provider.callers_id.split(",").map((id) => id.trim())
+        ? String(provider.callers_id)
+            .split(",")
+            .map((id) => String(id).trim())
+            .filter(Boolean)
         : [];
 
-      if (!allowedCallerIds.includes(String(callerId))) {
+      const requestedCallerId = String(callerId).trim();
+
+      console.log("Allowed Caller IDs:", allowedCallerIds);
+      console.log("Requested Caller ID:", requestedCallerId);
+
+      if (!allowedCallerIds.includes(requestedCallerId)) {
         return res.status(403).json({
           success: false,
           message: "Caller ID not allowed for this SIP provider",
+          debug: {
+            requestedCallerId,
+            allowedCallerIds,
+          },
         });
       }
 
-      const sipConfig = {
-        providerName: provider.provider_name,
-        sipServer: provider.sip_server,
-        sipPort: provider.sip_port,
-        sipUsername: provider.sip_username,
-        callerId: callerId,
-        customerNumber: customerNumber,
-      };
+      let number = String(customerNumber).replace(/\D/g, "");
+
+      if (!number.startsWith("91")) {
+        number = `91${number}`;
+      }
+
+      if (number.length < 12) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid customer phone number",
+          number,
+        });
+      }
+
+      const actionId = `CRM-${Date.now()}`;
+
+      console.log("");
+      console.log("=================================");
+      console.log("STARTING CRM CALL");
+      console.log("=================================");
+      console.log("Customer Number :", number);
+      console.log("Caller ID       :", requestedCallerId);
+      console.log("Action ID       :", actionId);
+      console.log("Endpoint        :", "illyvoip-endpoint");
+      console.log("=================================");
+      console.log("");
+
+      const channel = "PJSIP/1001";
+      console.log("AMI Channel:", channel);
+
+      const originateResponse = await new Promise((resolve, reject) => {
+        ami.action(
+          {
+            Action: "Originate",
+            ActionID: actionId,
+
+            // Start the call in your dialplan
+            Channel: `Local/${number}@from-crm`,
+
+            // Context: "from-crm",
+            // Exten: number,
+            // Priority: 1,
+
+            CallerID: `"${requestedCallerId}" <${requestedCallerId}>`,
+            Timeout: 60000,
+
+            Async: "true",
+
+            Variable: {
+              CRM_ACTION_ID: actionId,
+              CRM_CUSTOMER_NUMBER: number,
+              CRM_CALLER_ID: requestedCallerId,
+            },
+          },
+          (err, response) => {
+            if (err) {
+              return reject(err);
+            }
+
+            console.log("==================================");
+            console.log("AMI RESPONSE");
+            console.log(response);
+            console.log("==================================");
+
+            resolve(response);
+          },
+        );
+      });
+
+      const responseStatus =
+        originateResponse?.Response || originateResponse?.response || "";
+
+      if (String(responseStatus).toLowerCase() !== "success") {
+        console.error("=================================");
+        console.error("ASTERISK ORIGINATE FAILED");
+        console.error("=================================");
+        console.error(originateResponse);
+        console.error("=================================");
+
+        return res.status(500).json({
+          success: false,
+          message: "Asterisk rejected the originate request.",
+          data: originateResponse,
+        });
+      }
 
       return res.status(200).json({
         success: true,
         message: "Call initiated successfully",
         data: {
+          actionId,
           provider: provider.provider_name,
-          customerNumber: customerNumber,
-          callerId: callerId,
+          sipUsername: provider.sip_username,
+          sipServer: provider.sip_server,
+          sipPort: provider.sip_port,
+          customerNumber: number,
+          callerId: requestedCallerId,
+          channel,
+          originateTimeout: 120000,
+          asterisk: originateResponse,
         },
       });
     } catch (error) {
-      console.error("Call API Error:", error);
+      console.error("=================================");
+      console.error("CRM CALL API ERROR");
+      console.error("=================================");
+      console.error(error);
+      console.error("=================================");
       return res.status(500).json({
         success: false,
         message: "Internal server error",
@@ -2108,38 +2224,5 @@ router.post(
     }
   }),
 );
-
-// router.post("/call-now", authenticate, asyncHandler(async (req, res) => {
-//   try {
-//     const { customerNumber, callerId } = req.body;
-//     const response = await axios.post(
-//       process.env.VOIP_API_URL,
-//       {
-//         customer_number: customerNumber,
-//         caller_id: callerId,
-//       },
-//       {
-//         headers: {
-//           Authorization: `Bearer ${process.env.VOIP_API_KEY}`,
-//           "x-api-secret": process.env.VOIP_API_SECRET,
-//           "Content-Type": "application/json",
-//         },
-//       }
-//     );
-
-//     return res.status(200).json({
-//       success: true,
-//       message: "Call initiated successfully",
-//       result: response.data,
-//     });
-//   } catch (error) {
-//     console.error(error.response?.data || error.message);
-//     return res.status(500).json({
-//       success: false,
-//       message: "Unable to initiate call",
-//       error: error.response?.data || error.message,
-//     });
-//   }
-// }));
 
 export default router;

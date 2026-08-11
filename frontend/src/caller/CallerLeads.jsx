@@ -20,6 +20,7 @@ import { TimePicker } from "@mui/x-date-pickers/TimePicker";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs from "dayjs";
+import { useSip } from "../providers/SipProvider";
 
 function CallerLeads() {
   const API_URL = import.meta.env.VITE_API_URL;
@@ -38,6 +39,7 @@ function CallerLeads() {
   const [showDropdown, setShowDropdown] = useState(false);
   const [showPassword] = useState(false);
   const [call, setCall] = useState([]);
+  const { registered, primeMicrophone } = useSip();
 
   const maskPhoneNumber = (phone) => {
     if (!phone) return "";
@@ -333,67 +335,51 @@ function CallerLeads() {
   const [callStatus, setCallStatus] = useState("Calling...");
   const [seconds, setSeconds] = useState(0);
 
-  const handleCallNow = () => {
-    setShowCallScreen(true);
-    setCallStatus("Calling...");
-    setSeconds(0);
-    setCallState({
-      isMuted: false,
-      isSpeakerOn: false,
-      callEnded: false,
-    });
+  const handleCallNow = async () => {
+    try {
+      if (!selectedUser?.phone) {
+        toast.error("Customer number not found");
+        return;
+      }
 
-    setTimeout(() => {
-      setCallStatus("Ringing...");
-    }, 2000);
+      const payload = {
+        customerNumber: selectedUser.phone,
+        callerId: "18088626186",
+      };
 
-    setTimeout(() => {
-      setCallStatus("Connected");
-    }, 5000);
+      const res = await axios.post(`${API_URL}/call-now`, payload, {
+        headers: authHeader(),
+      });
+
+      if (res.data.success) {
+        setShowCallScreen(true);
+        // setCallStatus("Calling...");
+        setSeconds(0);
+
+        setCallState({
+          isMuted: false,
+          isSpeakerOn: false,
+          callEnded: false,
+        });
+
+        toast.success("Call initiated");
+      }
+    } catch (error) {
+      console.error("Call Error:", error);
+
+      toast.error(error.response?.data?.message || "Call failed");
+
+      setShowCallScreen(false);
+
+      setCallStatus("");
+
+      setCallState({
+        isMuted: false,
+        isSpeakerOn: false,
+        callEnded: false,
+      });
+    }
   };
-
-  // const handleCallNow = async () => {
-  //   try {
-  //     const res = await axios.post(
-  //       `${API_URL}/call-now`,
-  //       {
-  //         customerNumber: selectedUser.phone,
-  //         callerId: localStorage.getItem("id"),
-  //       },
-  //       {
-  //         headers: authHeader(),
-  //       },
-  //     );
-
-  //     if (res.status === 200) {
-  //       setShowCallScreen(true);
-  //       setCallStatus("Calling...");
-  //       setSeconds(0);
-  //       setCallState({
-  //         isMuted: false,
-  //         isSpeakerOn: false,
-  //         callEnded: false,
-  //       });
-
-  //       setTimeout(() => {
-  //         setCallStatus("Ringing...");
-  //       }, 2000);
-  //       setTimeout(() => {
-  //         setCallStatus("Connected");
-  //       }, 5000);
-  //       toast.success(res.data.message || "Call started");
-  //     }
-  //   } catch (error) {
-  //     console.error("Call Error:", error);
-  //     toast.error(error.response?.data?.message || "Call failed");
-  //     setShowCallScreen(false);
-  //     setCallState({
-  //       isMuted: false,
-  //       isSpeakerOn: false,
-  //       callEnded: false,
-  //     });
-  //   }
-  // };
 
   useEffect(() => {
     let timer;
