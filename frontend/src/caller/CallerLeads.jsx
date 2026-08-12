@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import "../App.css";
 import { authHeader } from "../utils/authHeader";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -38,8 +38,8 @@ function CallerLeads() {
   const [filteredDistricts, setFilteredDistricts] = useState([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [showPassword] = useState(false);
-  const [call, setCall] = useState([]);
-  const { registered, primeMicrophone } = useSip();
+  const [, setCall] = useState([]);
+  const { callAccepted, endCall: sipEndCall } = useSip();
 
   const maskPhoneNumber = (phone) => {
     if (!phone) return "";
@@ -334,11 +334,33 @@ function CallerLeads() {
   const [showCallScreen, setShowCallScreen] = useState(false);
   const [callStatus, setCallStatus] = useState("Calling...");
   const [seconds, setSeconds] = useState(0);
+  const callRequestInProgressRef = useRef(false);
+  const [callLoading, setCallLoading] = useState(false);
+
+  const [callState, setCallState] = useState({
+    isMuted: false,
+    isSpeakerOn: false,
+    callEnded: false,
+  });
 
   const handleCallNow = async () => {
+    if (callRequestInProgressRef.current || callLoading) {
+      console.warn("⚠️ Call request already in progress");
+      toast.info("Call is already being initiated...");
+      return;
+    }
+
+    callRequestInProgressRef.current = true;
+    setCallLoading(true);
+
     try {
       if (!selectedUser?.phone) {
         toast.error("Customer number not found");
+        return;
+      }
+
+      if (showCallScreen) {
+        toast.info("A call is already active.");
         return;
       }
 
@@ -347,50 +369,79 @@ function CallerLeads() {
         callerId: "18088626186",
       };
 
+      console.log("=================================");
+      console.log("📞 CALL NOW REQUEST STARTED");
+      console.log("Customer Number:", selectedUser.phone);
+      console.log("Caller ID:", payload.callerId);
+      console.log("=================================");
+
       const res = await axios.post(`${API_URL}/call-now`, payload, {
         headers: authHeader(),
       });
 
-      if (res.data.success) {
-        setShowCallScreen(true);
-        // setCallStatus("Calling...");
-        setSeconds(0);
+      console.log("📞 CALL NOW RESPONSE:", res.data);
 
+      if (res.data?.success) {
+        setShowCallScreen(true);
+        setSeconds(0);
         setCallState({
           isMuted: false,
           isSpeakerOn: false,
           callEnded: false,
         });
 
+        setCallStatus("Calling...");
         toast.success("Call initiated");
+        console.log("✅ CALL INITIATED SUCCESSFULLY");
+      } else {
+        throw new Error(res.data?.message || "Call initiation failed");
       }
     } catch (error) {
-      console.error("Call Error:", error);
+      console.error("=================================");
+      console.error("❌ CALL ERROR");
+      console.error("=================================");
+      console.error(error);
 
-      toast.error(error.response?.data?.message || "Call failed");
+      toast.error(
+        error.response?.data?.message || error.message || "Call failed",
+      );
 
       setShowCallScreen(false);
-
       setCallStatus("");
-
+      setSeconds(0);
       setCallState({
         isMuted: false,
         isSpeakerOn: false,
         callEnded: false,
       });
+    } finally {
+      callRequestInProgressRef.current = false;
+      setCallLoading(false);
+
+      console.log("📞 CALL NOW REQUEST FINISHED");
     }
   };
 
   useEffect(() => {
-    let timer;
-    if (callStatus === "Connected") {
-      timer = setInterval(() => {
+    if (callAccepted) {
+      console.log("✅ SIP CALL CONFIRMED — STARTING TIMER");
+
+      setCallStatus("Connected");
+      setSeconds(0);
+
+      const timer = setInterval(() => {
         setSeconds((prev) => prev + 1);
       }, 1000);
+
+      return () => {
+        clearInterval(timer);
+      };
     }
 
-    return () => clearInterval(timer);
-  }, [callStatus]);
+    console.log("☎️ SIP CALL NOT CONNECTED / ENDED");
+    setSeconds(0);
+    return undefined;
+  }, [callAccepted]);
 
   const formatTime = () => {
     let min = Math.floor(seconds / 60);
@@ -398,29 +449,34 @@ function CallerLeads() {
     return `${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
   };
 
-  const endCall = () => {
-    setCallState((prev) => ({
-      ...prev,
-      callEnded: true,
-    }));
+  const endCall = useCallback(() => {
+    console.log("☎️ END CALL CLICKED");
 
-    setCallStatus("Call ended");
-    setTimeout(() => {
+    try {
+      // SIP session ko kisi bhi phase mein terminate karega
+      sipEndCall();
+
+      // UI immediately close
       setShowCallScreen(false);
+      setCallStatus("");
+      setSeconds(0);
+
       setCallState({
         isMuted: false,
         isSpeakerOn: false,
-        callEnded: false,
+        callEnded: true,
       });
-      setSeconds(0);
-    }, 3000);
-  };
 
-  const [callState, setCallState] = useState({
-    isMuted: false,
-    isSpeakerOn: false,
-    callEnded: false,
-  });
+      console.log("✅ CALL TERMINATED");
+    } catch (error) {
+      console.error("❌ END CALL ERROR:", error);
+
+      // Error aaye tab bhi UI close karo
+      setShowCallScreen(false);
+      setCallStatus("");
+      setSeconds(0);
+    }
+  }, [sipEndCall]);
 
   const handleMute = () => {
     setCallState((prev) => ({
@@ -608,9 +664,12 @@ function CallerLeads() {
                             type="button"
                             className="call-now-btn"
                             onClick={handleCallNow}
+                            disabled={
+                              callLoading || callRequestInProgressRef.current
+                            }
                           >
                             <FontAwesomeIcon icon={faPhone} className="me-2" />
-                            Call now
+                            {callLoading ? "Calling..." : "Call Now"}
                           </button>
                         )}
 

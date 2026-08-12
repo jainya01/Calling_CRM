@@ -8,34 +8,24 @@ const ami = new AmiClient(
 );
 
 ami.on("connect", () => {
-  console.log("==================================");
   console.log("✅ AMI CONNECTED");
-  console.log("==================================");
 });
 
 ami.on("disconnect", () => {
-  console.log("==================================");
   console.log("❌ AMI DISCONNECTED");
-  console.log("==================================");
 });
 
 ami.on("close", () => {
-  console.log("==================================");
   console.log("❌ AMI CONNECTION CLOSED");
-  console.log("==================================");
 });
 
 ami.on("error", (err) => {
-  console.error("==================================");
   console.error("❌ AMI ERROR");
-  console.error("==================================");
   console.error(err);
 });
 
 ami.on("response", (response) => {
-  console.log("==================================");
   console.log("📡 AMI RESPONSE");
-  console.log("==================================");
   console.log(JSON.stringify(response, null, 2));
 });
 
@@ -56,13 +46,10 @@ ami.on("managerevent", (event) => {
   }
 
   console.log("\n");
-  console.log("==================================================");
   console.log(`📞 AMI CALL EVENT: ${eventName}`);
-  console.log("==================================================");
 
   console.log(JSON.stringify(event, null, 2));
 
-  console.log("==================================================");
   console.log("\n");
 
   if (eventName === "OriginateResponse") {

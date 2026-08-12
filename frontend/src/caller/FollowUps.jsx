@@ -37,7 +37,7 @@ function FollowUps() {
   const [filteredDistricts, setFilteredDistricts] = useState([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [showPassword] = useState(false);
-  const [call, setCall] = useState([]);
+  const [, setCall] = useState([]);
 
   const maskPhoneNumber = (phone) => {
     if (!phone) return "";

@@ -40,6 +40,8 @@ const CallingIntegrationEdit = lazy(
 const Settings = lazy(() => import("./admin/Settings"));
 
 import CallerLeads from "./caller/CallerLeads";
+import CallingAPICreate from "./admin/callingintegration/CallingAPICreate";
+import CallingAPIEdit from "./admin/callingintegration/CallingAPIEdit";
 const FollowUps = lazy(() => import("./caller/FollowUps"));
 
 function App() {
@@ -83,6 +85,14 @@ function App() {
               <Route
                 path="calling-settings/edit/:id"
                 element={<CallingIntegrationEdit />}
+              />
+              <Route
+                path="calling-settings/api"
+                element={<CallingAPICreate />}
+              />
+              <Route
+                path="calling-settings/api/edit/:id"
+                element={<CallingAPIEdit />}
               />
               <Route path="settings" element={<Settings />} />
             </Route>

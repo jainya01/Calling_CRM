@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "../../App.css";
 import { authHeader } from "../../utils/authHeader";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faBell, faEdit } from "@fortawesome/free-solid-svg-icons";
+import { createPortal } from "react-dom";
 
 function CallingIntegration() {
   const API_URL = import.meta.env.VITE_API_URL;
@@ -12,6 +13,8 @@ function CallingIntegration() {
   const [calls, setCalls] = useState([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [search, setSearch] = useState("");
+  const navigate = useNavigate();
+  const menuRef = useRef(null);
 
   useEffect(() => {
     const allData = async () => {
@@ -52,6 +55,42 @@ function CallingIntegration() {
       setCurrentPage(1);
     }
   }, [currentPage, totalPages]);
+
+  const [showIntegrationMenu, setShowIntegrationMenu] = useState(false);
+  const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      const clickedInsideButton = dropdownRef.current?.contains(event.target);
+      const clickedInsideMenu = menuRef.current?.contains(event.target);
+      if (!clickedInsideButton && !clickedInsideMenu) {
+        setShowIntegrationMenu(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
+  const [dropdownPosition, setDropdownPosition] = useState({
+    top: 0,
+    left: 0,
+  });
+
+  const updateDropdownPosition = () => {
+    const button = dropdownRef.current?.querySelector("button");
+    if (!button) {
+      return;
+    }
+    const rect = button.getBoundingClientRect();
+    const dropdownWidth = 165;
+    setDropdownPosition({
+      top: rect.bottom + 6,
+      left: rect.right - dropdownWidth,
+    });
+  };
 
   return (
     <>
@@ -100,20 +139,68 @@ function CallingIntegration() {
         </div>
 
         <div className="p-2 p-lg-3">
-          <div className="d-flex flex-wrap flex-row justify-content-between align-items-md-center mb-1">
+          <div className="d-flex flex-wrap flex-row justify-content-between align-items-center align-items-md-center mb-1 mt-3">
             <div>
               <h5 className="fw-bold overview-dashboard">
                 Calling API Integration
               </h5>
             </div>
 
-            <div className="d-flex flex-wrap gap-2 flex-wrap">
-              <Link
-                className="btn user-added-btn"
-                to="/admin/calling-settings/create"
-              >
-                + Add API
-              </Link>
+            <div className="d-flex flex-wrap gap-2 mb-2">
+              <div className="integration-dropdown" ref={dropdownRef}>
+                <button
+                  type="button"
+                  className="btn user-added-btn"
+                  onClick={() => {
+                    if (!showIntegrationMenu) {
+                      updateDropdownPosition();
+                    }
+
+                    setShowIntegrationMenu((prev) => !prev);
+                  }}
+                >
+                  + Add Integration
+                  <span className="ms-2">
+                    {showIntegrationMenu ? "▲" : "▼"}
+                  </span>
+                </button>
+
+                {showIntegrationMenu &&
+                  createPortal(
+                    <div
+                      ref={menuRef}
+                      className="integration-dropdown-menu"
+                      style={{
+                        position: "fixed",
+                        top: `${dropdownPosition.top}px`,
+                        left: `${dropdownPosition.left}px`,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="integration-dropdown-item"
+                        onClick={() => {
+                          setShowIntegrationMenu(false);
+                          navigate("/admin/calling-settings/create");
+                        }}
+                      >
+                        Add VOIP
+                      </button>
+
+                      <button
+                        type="button"
+                        className="integration-dropdown-item"
+                        onClick={() => {
+                          setShowIntegrationMenu(false);
+                          navigate("/admin/calling-settings/api");
+                        }}
+                      >
+                        Add API
+                      </button>
+                    </div>,
+                    document.body,
+                  )}
+              </div>
             </div>
           </div>
 
@@ -143,7 +230,12 @@ function CallingIntegration() {
 
                                 <td>
                                   <Link
-                                    to={`/admin/calling-settings/edit/${item.id}`}
+                                    to={
+                                      item.integration_type?.toUpperCase() ===
+                                      "API"
+                                        ? `/admin/calling-settings/api/edit/${item.id}`
+                                        : `/admin/calling-settings/edit/${item.id}`
+                                    }
                                     className="text-decoration-none text-dark"
                                   >
                                     <span className="short-name fw-bold">
@@ -177,7 +269,12 @@ function CallingIntegration() {
                                 <td className="text-start ps-4">
                                   <span className="d-flex flex-row flex-nowrap">
                                     <Link
-                                      to={`/admin/calling-settings/edit/${item.id}`}
+                                      to={
+                                        item.integration_type?.toUpperCase() ===
+                                        "API"
+                                          ? `/admin/calling-settings/api/edit/${item.id}`
+                                          : `/admin/calling-settings/edit/${item.id}`
+                                      }
                                       title="Edit"
                                     >
                                       <FontAwesomeIcon

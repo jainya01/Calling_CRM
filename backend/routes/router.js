@@ -1838,6 +1838,7 @@ router.post(
   authenticate,
   asyncHandler(async (req, res) => {
     const {
+      integration_type,
       provider_name,
       sip_server,
       sip_port,
@@ -1850,19 +1851,6 @@ router.post(
       status,
       notes,
     } = req.body;
-
-    if (
-      !provider_name ||
-      !sip_server ||
-      !sip_port ||
-      !sip_username ||
-      !sip_password ||
-      !callers_id
-    ) {
-      const error = new Error("Please provide all required fields.");
-      error.statusCode = 400;
-      throw error;
-    }
 
     const SQL = `
       INSERT INTO sip_providers (
@@ -1877,18 +1865,19 @@ router.post(
         callers_id,
         status,
         notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `;
 
     const [result] = await pool.execute(SQL, [
-      provider_name,
-      sip_server,
-      sip_port,
-      sip_username,
-      sip_password,
+      provider_name || null,
+      sip_server || null,
+      sip_port || null,
+      sip_username || null,
+      sip_password || null,
       api_url || null,
       api_key || null,
       api_secret || null,
-      callers_id,
+      callers_id || null,
       status || "Active",
       notes || null,
     ]);
@@ -1908,6 +1897,7 @@ router.put(
   asyncHandler(async (req, res) => {
     const { id } = req.params;
     const {
+      integration_type,
       provider_name,
       sip_server,
       sip_port,
@@ -1920,22 +1910,11 @@ router.put(
       status,
       notes,
     } = req.body;
-    if (
-      !provider_name ||
-      !sip_server ||
-      !sip_port ||
-      !sip_username ||
-      !callers_id ||
-      !status
-    ) {
-      const error = new Error("Please provide all required fields.");
-      error.statusCode = 400;
-      throw error;
-    }
 
     const sql = `
       UPDATE sip_providers
       SET
+      integration_type = ?,
         provider_name = ?,
         sip_server = ?,
         sip_port = ?,
@@ -1951,16 +1930,17 @@ router.put(
     `;
 
     const values = [
-      provider_name,
-      sip_server,
-      sip_port,
-      sip_username,
+      integration_type || "",
+      provider_name || null,
+      sip_server || null,
+      sip_port || null,
+      sip_username || null,
       sip_password || "",
       api_url || null,
       api_key || null,
       api_secret || null,
-      callers_id,
-      status,
+      callers_id || null,
+      status || "Active",
       notes || null,
       id,
     ];
@@ -1991,7 +1971,7 @@ router.get(
       return res.status(200).json(JSON.parse(cache));
     }
 
-    const SQL = `SELECT id, provider_name, sip_server, sip_port, sip_username, api_url, api_key, api_secret, callers_id, status, notes, created_at FROM sip_providers ORDER BY id DESC`;
+    const SQL = `SELECT id, integration_type, provider_name, sip_server, sip_port, sip_username, api_url, api_key, api_secret, callers_id, status, notes, created_at FROM sip_providers ORDER BY id DESC`;
     const [result] = await pool.execute(SQL);
     if (result.length === 0) {
       const error = new Error("Calling Integration not found");
@@ -2023,7 +2003,7 @@ router.get(
     }
 
     const SQL =
-      "SELECT id, provider_name, sip_server, sip_port, sip_username, api_url, api_key, api_secret, callers_id, status, notes, created_at FROM sip_providers WHERE id = ?";
+      "SELECT id, integration_type, provider_name, sip_server, sip_port, sip_username, api_url, api_key, api_secret, callers_id, status, notes, created_at FROM sip_providers WHERE id = ?";
     const [result] = await pool.execute(SQL, [id]);
 
     if (result.length <= 0) {
@@ -2076,14 +2056,11 @@ router.post(
       }
 
       const provider = providerResult[0];
-      console.log("=================================");
       console.log("SIP PROVIDER");
-      console.log("=================================");
       console.log("Provider:", provider.provider_name);
       console.log("SIP Username:", provider.sip_username);
       console.log("SIP Server:", provider.sip_server);
       console.log("SIP Port:", provider.sip_port);
-      console.log("=================================");
 
       const allowedCallerIds = provider.callers_id
         ? String(provider.callers_id)
@@ -2125,14 +2102,11 @@ router.post(
       const actionId = `CRM-${Date.now()}`;
 
       console.log("");
-      console.log("=================================");
       console.log("STARTING CRM CALL");
-      console.log("=================================");
       console.log("Customer Number :", number);
       console.log("Caller ID       :", requestedCallerId);
       console.log("Action ID       :", actionId);
       console.log("Endpoint        :", "illyvoip-endpoint");
-      console.log("=================================");
       console.log("");
 
       const channel = "PJSIP/1001";
@@ -2167,10 +2141,8 @@ router.post(
               return reject(err);
             }
 
-            console.log("==================================");
             console.log("AMI RESPONSE");
             console.log(response);
-            console.log("==================================");
 
             resolve(response);
           },
@@ -2181,11 +2153,8 @@ router.post(
         originateResponse?.Response || originateResponse?.response || "";
 
       if (String(responseStatus).toLowerCase() !== "success") {
-        console.error("=================================");
         console.error("ASTERISK ORIGINATE FAILED");
-        console.error("=================================");
         console.error(originateResponse);
-        console.error("=================================");
 
         return res.status(500).json({
           success: false,
@@ -2211,11 +2180,8 @@ router.post(
         },
       });
     } catch (error) {
-      console.error("=================================");
       console.error("CRM CALL API ERROR");
-      console.error("=================================");
       console.error(error);
-      console.error("=================================");
       return res.status(500).json({
         success: false,
         message: "Internal server error",

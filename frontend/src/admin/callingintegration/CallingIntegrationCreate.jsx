@@ -16,14 +16,12 @@ function CallingIntegrationCreate() {
   const [selectedCallers, setSelectedCallers] = useState([]);
 
   const [formData, setFormData] = useState({
+    integration_type: "VOIP",
     provider_name: "",
     sip_server: "",
     sip_port: "",
     sip_username: "",
     sip_password: "",
-    api_url: "",
-    api_key: "",
-    api_secret: "",
     callers_id: "",
     status: "",
     notes: "",
@@ -35,9 +33,6 @@ function CallingIntegrationCreate() {
     sip_port,
     sip_username,
     sip_password,
-    api_url,
-    api_key,
-    api_secret,
     status,
     notes,
   } = formData;
@@ -349,53 +344,6 @@ function CallingIntegrationCreate() {
                           </div>
 
                           <div className="col-md-6 mb-3">
-                            <label className="form-label" htmlFor="api_url">
-                              API URL
-                            </label>
-
-                            <input
-                              type="text"
-                              id="api_url"
-                              name="api_url"
-                              className="form-control sector-wise"
-                              placeholder="https://example.com/api"
-                              value={api_url}
-                              onChange={onInputChange}
-                            />
-                          </div>
-
-                          <div className="col-md-6 mb-3">
-                            <label className="form-label" htmlFor="api_key">
-                              API Key
-                            </label>
-                            <input
-                              type="text"
-                              id="api_key"
-                              name="api_key"
-                              className="form-control sector-wise"
-                              placeholder="Enter API Key"
-                              value={api_key}
-                              onChange={onInputChange}
-                            />
-                          </div>
-
-                          <div className="col-md-6 mb-3">
-                            <label className="form-label" htmlFor="api_secret">
-                              API Secret
-                            </label>
-
-                            <input
-                              type="text"
-                              id="api_secret"
-                              name="api_secret"
-                              className="form-control sector-wise"
-                              placeholder="Enter API Secret"
-                              value={api_secret}
-                              onChange={onInputChange}
-                            />
-                          </div>
-
-                          <div className="col-md-6 mb-3">
                             <label className="form-label">
                               Select Callers{" "}
                               <span className="text-danger fw-bold">*</span>
@@ -463,7 +411,7 @@ function CallingIntegrationCreate() {
                             </select>
                           </div>
 
-                          <div className="col-12 mb-3">
+                          <div className="col-md-6 mb-3">
                             <label className="form-label" htmlFor="notes">
                               Notes (Optional)
                             </label>
