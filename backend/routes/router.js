@@ -1126,19 +1126,108 @@ router.get(
 
 // customers
 
+const EXPECTED_HEADERS = ["srno", "name", "phone", "source"];
+const FORMAT_ERROR =
+  "Please upload a correct format file (SrNo, Name, Phone, Source)";
+
+const normalizeHeader = (h) =>
+  String(h ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+const isValidHeader = (headers) => {
+  const list = Array.from(headers, normalizeHeader);
+  while (list.length && !list[list.length - 1]) list.pop(); // ignore empty trailing columns
+  return (
+    list.length === EXPECTED_HEADERS.length &&
+    EXPECTED_HEADERS.every((h, i) => list[i] === h)
+  );
+};
+
 router.post(
   "/upload-stock",
   authenticate,
   upload.single("file"),
   async (req, res) => {
+    let filePath;
+
+    // delete the rejected file and send the error
+    const rejectFile = (message = FORMAT_ERROR) => {
+      if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      return res.status(400).json({ message });
+    };
+
     try {
       if (!req.file) {
-        return res.status(400).json({
-          error: "No file uploaded",
-        });
+        return res.status(400).json({ message: "No file uploaded" });
       }
 
       const uploadsDir = path.resolve("uploads");
+      filePath = path.join(uploadsDir, req.file.filename);
+      const ext = path.extname(req.file.originalname).toLowerCase();
+      const values = [];
+
+      const addRow = (name, phone, source) => {
+        const cleanName = String(name ?? "").trim();
+        const cleanPhone = String(phone ?? "").replace(/\D/g, "");
+        if (!cleanName || !cleanPhone) return;
+        values.push([
+          cleanName,
+          cleanPhone,
+          String(source ?? "").trim() || null,
+        ]);
+      };
+
+      if (ext === ".xlsx") {
+        const workbook = new ExcelJS.Workbook();
+        try {
+          await workbook.xlsx.readFile(filePath);
+        } catch {
+          return rejectFile(); // damaged file or not really an .xlsx
+        }
+
+        const sheet = workbook.worksheets[0];
+        if (!sheet) return rejectFile();
+
+        const headers = [];
+        sheet.getRow(1).eachCell({ includeEmpty: true }, (cell, col) => {
+          headers[col - 1] = cell.text;
+        });
+        if (!isValidHeader(headers)) return rejectFile();
+
+        sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+          if (rowNumber === 1) return;
+          addRow(row.getCell(2).text, row.getCell(3).text, row.getCell(4).text);
+        });
+      } else if (ext === ".csv") {
+        let headers = [];
+        const rows = await new Promise((resolve, reject) => {
+          const data = [];
+          fs.createReadStream(filePath)
+            .pipe(
+              csvParser({
+                mapHeaders: ({ header }) => normalizeHeader(header),
+              }),
+            )
+            .on("headers", (h) => (headers = h))
+            .on("data", (row) => data.push(row))
+            .on("end", () => resolve(data))
+            .on("error", reject);
+        });
+
+        if (!isValidHeader(headers)) return rejectFile();
+
+        rows.forEach((row) => addRow(row.name, row.phone, row.source));
+      } else {
+        return rejectFile("Only .xlsx and .csv files are allowed");
+      }
+
+      if (!values.length) return rejectFile("No valid rows found");
+
+      await pool.query(`INSERT INTO customers (name, phone, source) VALUES ?`, [
+        values,
+      ]);
+
       fs.readdirSync(uploadsDir).forEach((file) => {
         const fileExt = path.extname(file).toLowerCase();
         if (file !== req.file.filename && [".xlsx", ".csv"].includes(fileExt)) {
@@ -1146,70 +1235,7 @@ router.post(
         }
       });
 
-      const filePath = path.join(uploadsDir, req.file.filename);
-      const ext = path.extname(req.file.originalname).toLowerCase();
-
-      let values = [];
-
-      if (ext === ".xlsx") {
-        const workbook = new ExcelJS.Workbook();
-        await workbook.xlsx.readFile(filePath);
-
-        workbook.worksheets[0].eachRow(
-          { includeEmpty: false },
-          (row, rowNumber) => {
-            if (rowNumber === 1) return;
-            const name = row.getCell(2).value;
-            const phone = row.getCell(3).value;
-            const source = row.getCell(4).value;
-            if (!name || !phone) return;
-            values.push([
-              String(name).trim(),
-              String(phone).replace(/\D/g, "").trim(),
-              source ? String(source).trim() : null,
-            ]);
-          },
-        );
-      } else if (ext === ".csv") {
-        const rows = await new Promise((resolve, reject) => {
-          const data = [];
-          fs.createReadStream(filePath)
-            .pipe(csvParser())
-            .on("data", (row) => data.push(row))
-            .on("end", () => resolve(data))
-            .on("error", reject);
-        });
-
-        rows.forEach((row) => {
-          const name = row.Name || row.name;
-          const phone = row.Phone || row.phone;
-          const source = row.Source || row.source || row.SOURCE || null;
-          if (!name || !phone) return;
-
-          values.push([
-            String(name).trim(),
-            String(phone).replace(/\D/g, "").trim(),
-            source ? String(source).trim() : null,
-          ]);
-        });
-      } else {
-        return res.status(400).json({
-          error: "Only .xlsx and .csv files are allowed",
-        });
-      }
-
-      if (!values.length) {
-        return res.status(400).json({
-          error: "No valid rows found",
-        });
-      }
-
-      await pool.query(`INSERT INTO customers (name, phone, source) VALUES ?`, [
-        values,
-      ]);
-
       await autoAssignLeads();
-
       await redisClient.del("crm1:allcustomers:all");
       await redisClient.del("crm1:bulkcustomers:all");
 
@@ -1221,10 +1247,9 @@ router.post(
       });
     } catch (err) {
       console.error("UPLOAD ERROR:", err);
-      return res.status(500).json({
-        error: "Upload failed",
-        details: err.message,
-      });
+      return res
+        .status(500)
+        .json({ message: "Upload failed", details: err.message });
     }
   },
 );
