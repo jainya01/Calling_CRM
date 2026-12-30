@@ -1127,8 +1127,9 @@ router.get(
 
 const EXPECTED_HEADERS = ["srno", "name", "phone", "source"];
 const FORMAT_ERROR =
-  "Please upload a correct format file (SrNo, Name, Phone, Source)";
+  "Please upload a correct format file (Sr No, Name, Phone, Source)";
 
+// "Sr No", "sr_no", "Sr. No" and "SR NO" all become "srno"
 const normalizeHeader = (h) =>
   String(h ?? "")
     .toLowerCase()
@@ -1223,10 +1224,33 @@ router.post(
 
       if (!values.length) return rejectFile("No valid rows found");
 
-      await pool.query(`INSERT INTO customers (name, phone, source) VALUES ?`, [
-        values,
+      // remove repeated phones inside the file (keeps the first one)
+      const uniqueByPhone = new Map();
+      values.forEach((row) => {
+        if (!uniqueByPhone.has(row[1])) uniqueByPhone.set(row[1], row);
+      });
+
+      // remove phones already in the database
+      const [existing] = await pool.query(
+        "SELECT phone FROM customers WHERE phone IN (?)",
+        [[...uniqueByPhone.keys()]],
+      );
+      existing.forEach(({ phone }) => uniqueByPhone.delete(String(phone)));
+
+      const newRows = [...uniqueByPhone.values()];
+      const duplicates = values.length - newRows.length;
+
+      if (!newRows.length) {
+        return rejectFile(
+          "All phone numbers already exist. Nothing was added.",
+        );
+      }
+
+      await pool.query("INSERT INTO customers (name, phone, source) VALUES ?", [
+        newRows,
       ]);
 
+      // remove older files only after the new one is accepted
       fs.readdirSync(uploadsDir).forEach((file) => {
         const fileExt = path.extname(file).toLowerCase();
         if (file !== req.file.filename && [".xlsx", ".csv"].includes(fileExt)) {
@@ -1240,8 +1264,9 @@ router.post(
 
       return res.json({
         success: true,
-        message: "Bulk upload successfully",
-        rowsInserted: values.length,
+        message: `${newRows.length} added, ${duplicates} duplicates skipped`,
+        rowsInserted: newRows.length,
+        duplicatesSkipped: duplicates,
         file: req.file.filename,
       });
     } catch (err) {

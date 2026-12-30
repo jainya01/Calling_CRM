@@ -52,7 +52,7 @@ function BulkUpload() {
         headers: authHeader(),
       });
 
-      toast.success("Bulk upload successfully");
+      toast.success(res.data.message);
       setFile(null);
       fetchCustomers();
     } catch (error) {
