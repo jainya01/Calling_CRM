@@ -80,8 +80,8 @@ function CustomerStatusCreate() {
                   <input
                     type="search"
                     className="form-control sector-wise"
-                    placeholder="Search by status name"
-                    aria-label="Search by status name"
+                    placeholder="Search by customer status name"
+                    aria-label="Search by customer status name"
                     style={{ height: "37px" }}
                   />
                 </div>
@@ -197,7 +197,10 @@ function CustomerStatusCreate() {
                           </button>
                         </div>
 
-                        <Link className="text-success" to="/admin/customer-status">
+                        <Link
+                          className="text-success"
+                          to="/admin/customer-status"
+                        >
                           Back
                         </Link>
                       </div>
