@@ -114,7 +114,7 @@ function CustomerStatusEdit() {
           <div className="col-12">
             <div className="card shadow border-0">
               <div className="card-header profile-header">
-                Edit Lead Status: {service.status_name}
+                Edit Customer Lead Status: {service.status_name}
               </div>
 
               <div className="card-body">
