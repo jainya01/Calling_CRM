@@ -17,6 +17,7 @@ import {
   faTools,
   faCalendar,
   faPhoneVolume,
+  faUserCheck,
 } from "@fortawesome/free-solid-svg-icons";
 import axios from "axios";
 import { useUserContext } from "../context/UserContext";
@@ -35,6 +36,11 @@ const ADMIN_LINKS = [
   { path: "/admin/services", label: "Services", icon: faTools },
 
   { path: "/admin/status", label: "Lead Status", icon: faListCheck },
+  {
+    path: "/admin/customer-status",
+    label: "Customer Status",
+    icon: faUserCheck,
+  },
   { path: "/admin/bulk-upload", label: "Bulk Upload", icon: faUpload },
   {
     path: "/admin/calling-settings",

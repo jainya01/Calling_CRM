@@ -42,11 +42,14 @@ const Settings = lazy(() => import("./admin/Settings"));
 import CallerLeads from "./caller/CallerLeads";
 import CallingAPICreate from "./admin/callingintegration/CallingAPICreate";
 import CallingAPIEdit from "./admin/callingintegration/CallingAPIEdit";
+import CustomerStatus from "./admin/customerstatus/CustomerStatus";
+import CustomerStatusCreate from "./admin/customerstatus/CustpmerStatusCreate";
+import CustomerStatusEdit from "./admin/customerstatus/CustomerStatusEdit";
 const FollowUps = lazy(() => import("./caller/FollowUps"));
 
 function App() {
   return (
-    <BrowserRouter basename="/test">
+    <BrowserRouter>
       <Suspense>
         <Routes>
           <Route path="/" element={<Login />} />
@@ -75,6 +78,11 @@ function App() {
               <Route path="status" element={<Status />} />
               <Route path="status/create" element={<StatusCreate />} />
               <Route path="status/edit/:id" element={<StatusEdit />} />
+
+
+              <Route path="customer-status" element={<CustomerStatus />} />
+              <Route path="customer-status/create" element={<CustomerStatusCreate />} />
+              <Route path="customer-status/edit/:id" element={<CustomerStatusEdit />} />
 
               <Route path="bulk-upload" element={<BulkUpload />} />
               <Route path="calling-settings" element={<CallingIntegration />} />

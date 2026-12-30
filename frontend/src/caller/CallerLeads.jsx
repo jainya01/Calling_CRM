@@ -40,6 +40,7 @@ function CallerLeads() {
   const [showPassword] = useState(false);
   const [, setCall] = useState([]);
   const { callAccepted, endCall: sipEndCall } = useSip();
+  const [customerStatuses, setCustomerStatuses] = useState([]);
 
   const maskPhoneNumber = (phone) => {
     if (!phone) return "";
@@ -62,6 +63,7 @@ function CallerLeads() {
           callerRes,
           indiaRes,
           leadCallRes,
+          customerStatusRes,
         ] = await Promise.allSettled([
           axios.get(`${API_URL}/allstatusdata`, {
             headers: authHeader(),
@@ -84,6 +86,10 @@ function CallerLeads() {
           }),
 
           axios.get(`${API_URL}/callingintegrationget`, {
+            headers: authHeader(),
+          }),
+
+          axios.get(`${API_URL}/allcustomerstatusdata`, {
             headers: authHeader(),
           }),
         ]);
@@ -114,6 +120,10 @@ function CallerLeads() {
 
         if (leadCallRes.status === "fulfilled") {
           setCall(leadCallRes.value.data.result || "");
+        }
+
+        if (customerStatusRes.status === "fulfilled") {
+          setCustomerStatuses(customerStatusRes.value.data.result || []);
         }
       } catch (error) {
         console.error("error", error);
@@ -874,13 +884,15 @@ function CallerLeads() {
                         </div>
 
                         <div className="col-12 col-sm-6 col-md-6 mb-3">
-                          <label className="form-label custom-label">
+                          <label
+                            htmlFor="customer_status"
+                            className="form-label custom-label"
+                          >
                             Customer Status{" "}
                             <span className="text-danger fw-bold">*</span>
                           </label>
 
                           <select
-                            aria-label="Customer Status"
                             id="customer_status"
                             className="form-select custom-input"
                             name="customer_status"
@@ -891,8 +903,20 @@ function CallerLeads() {
                             <option value="" hidden>
                               Select Type
                             </option>
-                            <option value="New">New</option>
-                            <option value="Existing">Existing</option>
+
+                            {customerStatuses
+                              .filter(
+                                (item) =>
+                                  item.status?.toLowerCase() !== "inactive" &&
+                                  item.status_name?.trim().toLowerCase() !==
+                                    "others",
+                              )
+                              .map((item) => (
+                                <option key={item.id} value={item.status_name}>
+                                  {item.status_name}
+                                </option>
+                              ))}
+
                             <option value="Others">Others</option>
                           </select>
                         </div>

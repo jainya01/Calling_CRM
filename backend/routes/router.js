@@ -276,7 +276,6 @@ router.put(
 
 router.get(
   "/allcustomers",
-  authenticate,
   asyncHandler(async (req, res) => {
     const cacheKey = "crm1:allcustomers:all";
     const cache = await redisClient.get(cacheKey);
@@ -2213,6 +2212,184 @@ router.post(
         error: error.message,
       });
     }
+  }),
+);
+
+// customer status
+
+router.get(
+  "/allcustomerstatusdata",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const cacheKey = `crm1:allcustomerstatus:all`;
+    const cache = await redisClient.get(cacheKey);
+    if (cache) {
+      return res.status(200).json(JSON.parse(cache));
+    }
+
+    const SQL =
+      "SELECT id, status_name, status, notes FROM customer_status ORDER BY id DESC LIMIT 20";
+    const [result] = await pool.execute(SQL);
+
+    const response = {
+      success: true,
+      message: "data fetched successfully",
+      count: result.length,
+      result,
+    };
+
+    await redisClient.set(cacheKey, JSON.stringify(response));
+    return res.status(200).json(response);
+  }),
+);
+
+router.post(
+  "/customerstatuspost",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const { status_name, status, notes } = req.body;
+
+    if (!status_name || !status) {
+      const error = new Error("All fields are required");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const [result] = await pool.execute(
+      "INSERT INTO customer_status (status_name, status, notes) VALUES (?, ?, ?)",
+      [status_name, status, notes ?? null],
+    );
+
+    await redisClient.del("crm1:allcustomerstatus:all");
+
+    return res.status(201).json({
+      success: true,
+      message: "Status created successfully",
+      serviceId: result.insertId,
+    });
+  }),
+);
+
+router.put(
+  "/customerstatusupdate/:id",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const { status_name, status, notes } = req.body;
+
+    if (!status_name || !status) {
+      const error = new Error("All fields are required");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const query = `
+      UPDATE customer_status
+      SET status_name = ?, status = ?, notes = ?
+      WHERE id = ?
+    `;
+
+    const [result] = await pool.execute(query, [
+      status_name,
+      status,
+      notes ?? null,
+      id,
+    ]);
+
+    if (result.affectedRows === 0) {
+      const error = new Error("Status not found or not updated");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    await redisClient.del(`crm1:somecustomerstatus:${id}`);
+    await redisClient.del("crm1:allcustomerstatus:all");
+
+    return res.status(200).json({
+      success: true,
+      message: "Status updated successfully",
+      result,
+    });
+  }),
+);
+
+router.delete(
+  "/customerstatusdelete/:id",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+
+    const [status] = await pool.execute(
+      "SELECT * FROM customer_status WHERE id = ?",
+      [id],
+    );
+
+    if (status.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Status not found",
+      });
+    }
+
+    if (status[0].status_name === "Follow-up Pending") {
+      return res.status(400).json({
+        success: false,
+        message:
+          "This lead status is used for scheduling follow-ups in caller dashboard. You cannot delete it.",
+      });
+    }
+
+    const [result] = await pool.execute(
+      "DELETE FROM customer_status WHERE id = ?",
+      [id],
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Status not deleted",
+      });
+    }
+
+    await redisClient.del(`crm1:somecustomerstatus:${id}`);
+    await redisClient.del("crm1:allcustomerstatus:all");
+
+    return res.status(200).json({
+      success: true,
+      message: "Status deleted successfully",
+    });
+  }),
+);
+
+router.get(
+  "/somecustomerstatus/:id",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const cacheKey = `crm1:somecustomerstatus:${id}`;
+    const cache = await redisClient.get(cacheKey);
+    if (cache) {
+      return res.status(200).json(JSON.parse(cache));
+    }
+
+    const SQL =
+      "SELECT id, status_name, status, notes FROM customer_status WHERE id = ?";
+    const [result] = await pool.execute(SQL, [id]);
+
+    if (result.length === 0) {
+      const error = new Error("data not found");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const response = {
+      success: true,
+      message: "data fetched successfully",
+      result,
+    };
+
+    await redisClient.set(cacheKey, JSON.stringify(response));
+    return res.status(200).json(response);
   }),
 );
 
